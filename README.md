@@ -111,6 +111,24 @@ lit padlock in the footer of every page says so, screenshots included.
 
 In English and Russian.
 
+## Last spotted
+
+Looking for a particular gun? Press **Track** on its page, for up to three guns you know of, and
+word of who had one comes your way: who he is, the camp he was at, where his squad was headed,
+and how long ago that was. The page keeps the last three sightings of each.
+
+- **PDAs you find** tell what their owners saw, and so does **the rumor talk**. A witness knows
+  of fighters on his own level, or of his own faction.
+- **A network search** asks the whole Zone; **Search** on a tracked gun's page spends one. You
+  earn one for every 25 new entries, for every 50 fighters you identify with Immersive
+  Identification, and for each tool kit you give a mechanic for his next upgrade tier. When
+  nobody carries the gun, you keep the search.
+
+A sighting is a real fighter who had the gun when you heard of him. Arsenal never makes or moves
+one for you, so he may walk on, sell it or die before you get there. **MCM > Arsenal > Last
+spotted: detail** sets how much a sighting tells: **Hints** (his faction and level), **Standard**,
+or **Precise** (also where he is now).
+
 ## Workbench
 
 Arsenal's second page; the switch at the top left of every page moves between the pages, and
@@ -210,7 +228,10 @@ moves rather than deletes. [INSTALL-WITH-CLAUDE.md](INSTALL-WITH-CLAUDE.md) is t
   below opens Arsenal only while the PDA works.
 - **ArtiGrok Ballistics** and **Leekos Munition Merge:** the anomalous rounds are listed, with
   their effects.
-- **Immersive Identification:** a fighter you identify shows you his gun, as above.
+- **Immersive Identification:** a fighter you identify shows you his gun, as above, and counts
+  toward a network search.
+- **Better Upgrade Tooltips,** in GAMMA since 0.9.5.1: Workbench gives an upgrade's effects in its
+  words, worked out for the item you carry, as the toolkit does.
 - **Full Upgrades DLTX for GAMMA:** found on its own. The Workbench lets both upgrades of a pair
   join, as its toolkit does, wherever the mod rewrote the gun's tree, and fully upgraded
   values count every upgrade once.
@@ -256,6 +277,8 @@ picked, it works whatever else you hold.
   falloff, reads both mods' recipes as crafting, and ships none of their files.
 - [Fatal Error](https://www.moddb.com/mods/stalker-anomaly/addons/fatal-error-by-ncenka) by
   Ncenka: Arsenal reads its PDA state and ships none of its files.
+- Better Upgrade Tooltips by Verdatim: Arsenal asks it what an upgrade does to the item you
+  carry, and ships none of its files.
 - [Immersive Identification](https://github.com/dxshie/immersive_identification) by dxshie:
   Arsenal reads its latest identification and ships none of its files.
 
