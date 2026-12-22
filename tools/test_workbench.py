@@ -328,6 +328,16 @@ function se_item(id, sec) return { id = id, section_name = function() return sec
 """
 
 MUTANTS = {
+    # what an upgrade does, beside Better Upgrade Tooltips
+    "fx_untold": ("        tips.selected_obj_section, tips.selected_obj_id = obj:section(), id\n", ""),
+    "fx_no_id": ("tips.selected_obj_section, tips.selected_obj_id = obj:section(), id", "tips.selected_obj_section = obj:section()"),
+    "fx_not_put_back": ("    if was then tips.selected_obj_section, tips.selected_obj_id = was.sec, was.id end\n", ""),
+    "fx_no_hidden": ('if ok and type(got) == "table" then props = got end', ""),
+    "fx_model_new": ("        plain = tips.original_inv_upgrades_property_functor_a\n", ""),
+    "fx_model_unturned": ("and turn_sign(s) or s", "and s or s"),
+    "fx_all_turned": ('TURNED[ini_sys:r_string_ex(prop, "name") or ""]', "true"),
+    "fx_carried_turned": ("local old = plain and fn", "local old = fn"),
+    "fx_error_out": ("pcall(old and plain or f, cell.stats, prop)", "true, (old and plain or f)(cell.stats, prop)"),
     "no_upgrades_guard": ('    if sec and utils_item and utils_item.get_upgrades_tree and (ini_sys:r_string_ex(sec, "upgrades") or "") ~= "" then',
                           "    if sec and utils_item and utils_item.get_upgrades_tree then"),
     "no_new_table": ("pcall(utils_item.get_upgrades_tree, sec, true)", "pcall(utils_item.get_upgrades_tree, sec)"),
@@ -934,6 +944,54 @@ PDA.shown = false
     missing = g.alife_clone_weapon
     lua.execute("alife_clone_weapon = SAVED_CLONE")
     check(err is None and missing is None, "a game without it: left as it is: %s %s" % (err, missing))
+
+    # what an upgrade does, in the game's lines: without Better Upgrade Tooltips the config's own;
+    # with it a carried item's as it writes them, told which item, hidden effects too, the item it
+    # had put back; a model's the game's old ones, the sign turned where its new name means the
+    # opposite
+    lua.execute('''
+        SEC.prop_recoil = { functor = "inventory_upgrades.property_functor_a", name = "ui_upgrade_recoil" }
+        SEC.prop_rpm = { functor = "inventory_upgrades.property_functor_a", name = "st_rpm" }
+        SEC.prop_calibre = { functor = "inventory_upgrades.property_functor_b", name = "st_calibre" }
+        SEC.prop_bad = { functor = "inventory_upgrades.property_functor_bad", name = "st_bad" }
+        local LINES = { prop_recoil = "%c[255,1,2,3]recoil -10%", prop_rpm = "rate +5%" }
+        inventory_upgrades = { property_functor_a = function(stats, prop) return LINES[prop] end,
+            property_functor_b = function(stats, prop) return "calibre of " .. stats end,
+            property_functor_bad = function() error("no such effect") end }
+        FX_CELL = { section = "up_firsta_t", stats = "s_firsta", prop = { "prop_recoil", "prop_rpm", "prop_bad", "prop_calibre" } }
+        FX_OBJ = { section = function() return "wpn_test" end }
+        function tips_on()
+            better_upgrade_tooltips = { selected_obj_section = "wpn_before", selected_obj_id = 7,
+                original_inv_upgrades_property_functor_a = inventory_upgrades.property_functor_a,
+                property_parse = function(ini, key, val)
+                    return { "prop_recoil", "prop_bad", "prop_calibre", "prop_rpm", key == "up_firsta_t" and "" or nil } end }
+            inventory_upgrades.property_functor_a = function(stats, prop)
+                local b = better_upgrade_tooltips
+                return prop .. " for " .. tostring(b.selected_obj_section) .. " " .. tostring(b.selected_obj_id)
+            end
+        end
+        function tips_item()
+            local b = better_upgrade_tooltips
+            return tostring(b.selected_obj_section) .. " " .. tostring(b.selected_obj_id)
+        end''')
+
+    def fx(id=None):
+        r = call(env.effects, g.FX_CELL, id)[0]
+        return r if isinstance(r, str) else list(r.values())
+    old_recoil = "%c[255,1,2,3]recoil -10%"
+    g.BY_ID[77] = g.FX_OBJ
+    got = [fx(77), fx()]
+    check(got == [[old_recoil, "rate +5%", "calibre of s_firsta"]] * 2,
+          "an upgrade's lines, one that fails left out: %s" % got)
+    g.tips_on()
+    got = fx(77)
+    check(got == ["prop_recoil for wpn_test 77", "calibre of s_firsta", "prop_rpm for wpn_test 77"],
+          "Better Upgrade Tooltips: a carried item's lines are for that item, with the effects it finds: %s" % got)
+    check(g.tips_item() == "wpn_before 7", "and it has the item before again: %s" % g.tips_item())
+    got = [fx(), fx(78)]
+    check(got == [["%c[255,1,2,3]recoil +10%", "rate +5%", "calibre of s_firsta"]] * 2 and g.tips_item() == "wpn_before 7",
+          "a model's, or a gone item's: the game's old lines, recoil turned to recoil control: %s" % got)
+    lua.execute("better_upgrade_tooltips = nil")
 
     print("\n%d failed" % len(fails))
     return 1 if fails else 0

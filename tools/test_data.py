@@ -930,10 +930,8 @@ MUTANTS = {
     "drop_novice": ('rt = (rt == "outfit_novice" and "outfit_light") or (rt == "outfit" and "outfit_medium") or rt', "rt = rt"),
     "rank_bound": ("if not top or value < top then return r[i] end", "if not top or value <= top then return r[i] end"),
     "exchange_givers": ("for _, name in ipairs(#who > 0 and x.tables or {}) do", "for _, name in ipairs(x.tables) do"),
-    "up_sell_filter": ("if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k] then",
-                       "if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 then"),
-    "up_count": ("if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k] then",
-                 "if (tonumber(v[2]) or 0) > 0 and not hidden[x.k] then"),
+    "up_sell_filter": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]", "(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0"),
+    "up_count": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]", "(tonumber(v[2]) or 0) > 0 and not hidden[x.k]"),
     "up_story": ('mark_up(l.k, "story", n ~= "" and n or nil)', "-- no story gear"),
     "up_corpse_count": ("if (tonumber(fields(x.v, \",\")[1]) or 0) > 0 and (most[x.k] or 0) >= 1\n",
                         "if (tonumber(fields(x.v, \",\")[1]) or 0) > 0\n"),
@@ -1150,6 +1148,16 @@ MUTANTS = {
     "body_fresh": ('if (n or 0) > 0 then mark_up(as_found(a), "corpse") end', 'if (n or 0) > 0 then mark_up(a, "corpse") end'),
     "body_swap": ("for _, alt in ipairs(ROUND_SWAP[as_found(a)] or {}) do", "for _, alt in ipairs({}) do"),
     "body_grenade": ("body_round(g, most[g] or 2)", "body_round(g, most[g])"),
+    "fix_ignored": ("    fix = type(fix) == \"table\" and fix.vendor_checking\n", "    fix = false\n"),
+    "fix_always": ("    fix = type(fix) == \"table\" and fix.vendor_checking\n", "    fix = type(fix) == \"table\"\n"),
+    "fix_no_armor": ("(fix and has_stat_card(x.k))", "(fix and not is_armor(x.k) and has_stat_card(x.k))"),
+    "fix_no_guns": ("(fix and has_stat_card(x.k))", "(fix and is_armor(x.k))"),
+    "fix_knives": ("(fix and has_stat_card(x.k))", '(fix and (has_stat_card(x.k) or ini_sys:r_string_ex(x.k, "ammo_class") ~= nil))'),
+    "body_own_roll": ('local own_roll = death_manager and type(death_manager.try_spawn_grenades) == "function"',
+                      "local own_roll = false"),
+    "body_own_guns": ("if not own_roll and (ini_sys", "if (ini_sys"),
+    "body_own_mix": ('for _, r in ipairs(g == "mix" and MIX or { g }) do', "for _, r in ipairs({ g }) do"),
+    "body_own_hidden": ('type(by_comm) == "table" and by_comm or { "mix" }', 'type(by_comm) == "table" and by_comm or {}'),
     "body_list_skip": ('\n                            and not (is_bullet(x.k) or ini_sys:r_bool_ex(x.k, "grenade_ammo")) then', " then"),
     "pen_tie": ("if class >= ap then", "if class > ap then"),
     "pen_class": ('local class = math.ceil((1 - (ini_sys:r_float_ex(sec, "hit_fraction_actor") or 1)) * 1 * 100) / 100',
@@ -1946,6 +1954,39 @@ def main():
                                                                                                 ["Sidorovich"])],
           "names, then trades; an info portion is story progress: %s %s" % (sold("wpn_knife2"), sold("ammo_vog")))
 
+    # guns and armor a new mod adds to a trader's stock: sold, unless GAMMA's Weapon Armor Trading
+    # Fix keeps every gun, suit and helmet back (its option can be off); knives and ammo stay
+    lua.execute('''
+        REAL_INI = ini_file
+        local MORE = { "wpn_pm", "helm_never", "heavy_v", "wpn_knife" }
+        function ini_file(name)
+            local o = REAL_INI(name)
+            if name ~= "items\\\\trade\\\\trade_a.ltx" then return o end
+            local p = setmetatable({}, { __index = o })
+            function p:line_count(sec) return o:line_count(sec) + (sec == "supplies_1" and #MORE or 0) end
+            function p:r_line_ex(sec, i, a, b)
+                local n = o:line_count(sec)
+                if i >= n then return true, MORE[i - n + 1], "1, 1" end
+                return o:r_line_ex(sec, i, a, b)
+            end
+            return p
+        end''')
+
+    def stocked(setup):
+        lua.execute(setup)
+        m.reset()
+        return [s for s in ("wpn_pm", "helm_never", "heavy_v", "wpn_knife", "wpn_knife2", "ammo_vog")
+                if m.turns_up_as(s) and m.turns_up_as(s).trader]
+    without = stocked("zzz_cxv_wpn_armor_selling = nil")
+    kept = stocked("zzz_cxv_wpn_armor_selling = { vendor_checking = true }")
+    option_off = stocked("zzz_cxv_wpn_armor_selling = { vendor_checking = false }")
+    lua.execute("ini_file, zzz_cxv_wpn_armor_selling = REAL_INI, nil")
+    m.reset()
+    check(without == option_off == ["wpn_pm", "helm_never", "heavy_v", "wpn_knife", "wpn_knife2", "ammo_vog"],
+          "guns and armor in a trader's stock: sold without the trading fix, or with its option off: %s %s"
+          % (without, option_off))
+    check(kept == ["wpn_knife", "wpn_knife2", "ammo_vog"], "with it, knives and ammo only: %s" % kept)
+
     # bodies' rounds: for the guns fighters carry, by item_count
     body = {s: bool(m.turns_up_as(s) and m.turns_up_as(s).corpse) for s in ("ammo_545", "ammo_545_ap", "ammo_12x76_dart",
                                                                "ammo_12x76_zhekan", "ammo_12x70_buck", "ammo_vog",
@@ -1955,6 +1996,30 @@ def main():
                    "ammo_unfired": False},
           "bodies' rounds: a carried gun's with an item_count (the FMJ through its worn copy), a dart's slug, a "
           "launcher's grenade without one, not a round in a community's list: %s" % body)
+    # since GAMMA 0.9.5.1 bodies roll a launcher's grenade by faction, whatever gun they held
+    ROLLED = ("ammo_vog", "ammo_vog-25", "ammo_m209", "ammo_og")
+    for s in ROLLED[1:]:
+        sections[s] = tbl({s: dict(kind="w_ammo", grenade_ammo="true")})[s]
+
+    def rolled(setup):
+        lua.execute(setup)
+        m.reset()
+        return [s for s in ROLLED if m.turns_up_as(s) and m.turns_up_as(s).corpse]
+    own = rolled('''
+        local gl_comm_ammo_table = { bandit = "ammo_og", stalker = "ammo_gone" }
+        function death_manager.try_spawn_grenades(npc) return gl_comm_ammo_table end''')
+    mix = rolled('''
+        local gl_comm_ammo_table = { zombied = "mix" }
+        function death_manager.try_spawn_grenades(npc) return gl_comm_ammo_table end''')
+    hidden = rolled("function death_manager.try_spawn_grenades(npc) end")
+    before = rolled("death_manager.try_spawn_grenades = nil")
+    for s in ROLLED[1:]:
+        sections[s] = None
+    m.reset()
+    check(own == ["ammo_og"], "0.9.5.1's bodies: the grenades their factions use, not their guns': %s" % own)
+    check(mix == ["ammo_vog-25", "ammo_m209"] and hidden == mix,
+          "a mixed faction's: either kind; both when the table can't be read: %s %s" % (mix, hidden))
+    check(before == ["ammo_vog"], "older GAMMA: the carried guns' grenades: %s" % before)
 
     # bullets against armor: class and protection as the damage balancer rounds them, what gets
     # through stopped and pierced, the strongest round stopped and the weakest that pierces

@@ -297,7 +297,8 @@ MUTANTS = {
                       '    local key = (r0 and r0 .. "_" .. c0) or (a0 and "att" .. a0) or nil\n'),
     "info_no_state": ('        line(T("st_arsenal_wb_state_" .. st), st == "installed" and "good" or (st == "planned" and "heading" or "dim"))',
                       "        line(nil)"),
-    "info_no_props": ("            if ok and type(s) == \"string\" and s ~= \"\" then line(s, \"body\") end", "            -- no lines"),
+    "info_no_props": ('    for _, s in ipairs(W.effects(cell, self.cur.id)) do line(s, "body") end', "    -- no lines"),
+    "info_no_item": ("W.effects(cell, self.cur.id)", "W.effects(cell)"),
     "scope_cycle_stuck": ("        self.att.scope = list[cur % n + 1]", "        self.att.scope = list[cur]"),
     "names_long": ('            choice = s and short(name_of(s)) or T("st_arsenal_wb_att_none")',
                    '            choice = s and name_of(s) or T("st_arsenal_wb_att_none")'),
@@ -706,9 +707,12 @@ def steps(lua, g, ui, data, page_, pages, modxml, load, check):
     check(len(data.plan_of(7, "wpn_test")[0]) == 0 and "name_up_firstb_t" in info[0] and "Not with" in info[1],
           "a click it cannot take: nothing planned, the details say why: %s" % info[:2])
 
-    # the details follow the cursor
+    # the details follow the cursor; its lines are asked for with the carried item's id
+    lua.execute("function record(d) local f = d.effects; d.effects = function(cell, id) FX_ID = id; return f(cell, id) end end")
+    g.record(data)
     g.HOVER = slot(1, 3).btn
     page_.Update(page_)
+    check(g.FX_ID == 7, "an upgrade's lines are for the carried item: %s" % g.FX_ID)
     info = [c.text for c in page_.info.content[1].children.values()]
     check(len(info) >= 4 and info[0] == "name_up_firstc_t" and info[1] == "Click to plan it."
           and info[2].startswith("Kit: kit_2_external") and "line prop_dispersion of s_firstc" in info,

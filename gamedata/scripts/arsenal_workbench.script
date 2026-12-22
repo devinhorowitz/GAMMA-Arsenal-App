@@ -494,6 +494,52 @@ function plannable(sec)
 end
 
 ---------------------------------------------------------------------------------------------
+-- what an upgrade does, in the game's own lines, as the toolkit's tooltip shows them
+---------------------------------------------------------------------------------------------
+
+-- Better Upgrade Tooltips (in GAMMA since 0.9.5.1) writes them as the change to the item it was
+-- last told of, by the toolkit or an item card, and adds effects the config does not name
+-- (property_parse). So it is told of a carried item here, and then of the one before again. It
+-- reads the item itself: a model not carried gets the lines the game wrote before it. Two of its
+-- names mean the opposite of the game's (Recoil -10% is Recoil Control, Suit durability +5% is
+-- Condition Loss), so there a model's line has its sign turned.
+local TURNED = { ui_upgrade_recoil = true, ui_upgrade_durability = true }
+
+local function turn_sign(s)
+    return (s:gsub("([+-])(%d)", function(sign, d) return (sign == "+" and "-" or "+") .. d end, 1))
+end
+
+-- a cell of a tree, and the carried item's id (nil for a model): the lines, one per effect
+function effects(cell, id)
+    local tips = better_upgrade_tooltips
+    if type(tips) ~= "table" or type(tips.property_parse) ~= "function" then tips = nil end
+    local obj = tips and id and level.object_by_id(id)
+    local props, was, plain = cell.prop or {}, nil, nil
+    if obj then
+        local ok, got = pcall(tips.property_parse, ini_sys, cell.section, "property")
+        if ok and type(got) == "table" then props = got end
+        was = { sec = tips.selected_obj_section, id = tips.selected_obj_id }
+        tips.selected_obj_section, tips.selected_obj_id = obj:section(), id
+    elseif tips then
+        plain = tips.original_inv_upgrades_property_functor_a
+    end
+    local out = {}
+    for _, prop in ipairs(props) do
+        local mod, fn = (ini_sys:r_string_ex(prop, "functor") or ""):match("^([%w_]+)%.([%w_]+)$")
+        local f = mod and _G[mod] and _G[mod][fn]
+        local old = plain and fn == "property_functor_a"
+        if f then
+            local ok, s = pcall(old and plain or f, cell.stats, prop)
+            if ok and type(s) == "string" and s ~= "" then
+                out[#out + 1] = old and TURNED[ini_sys:r_string_ex(prop, "name") or ""] and turn_sign(s) or s
+            end
+        end
+    end
+    if was then tips.selected_obj_section, tips.selected_obj_id = was.sec, was.id end
+    return out
+end
+
+---------------------------------------------------------------------------------------------
 -- the card: a gun's or a suit's rows as the inventory card shows them, now and with a plan
 ---------------------------------------------------------------------------------------------
 

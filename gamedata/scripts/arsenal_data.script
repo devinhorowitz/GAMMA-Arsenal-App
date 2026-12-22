@@ -2126,6 +2126,8 @@ local trade_names  -- trade config -> the census's names for its characters ("-"
 -- the bodies' rounds a dart or Barrikada round may come as instead (death_manager's try_spawn_ammo)
 local ROUND_SWAP = { ammo_12x76_dart = { "ammo_12x76_zhekan", "ammo_12x70_buck" },
     ammo_23x75_barrikada = { "ammo_23x75_shrapnel" } }
+-- the launcher grenades a body of a faction that uses both kinds may hold (its try_spawn_grenades)
+local MIX = { "ammo_vog-25", "ammo_m209" }
 
 local function mark_up(sec, kind, name)
     if not (sec and sec ~= "" and ini_sys:section_exist(sec)) then return end
@@ -2144,8 +2146,12 @@ local function build_turns_up()
     -- Traders: a config some NPC's logic names (the census's [arsenal_trade]) stocks what its
     -- [trader] buy_supplies sections list with a count and a chance above zero, as trade_manager
     -- and the engine do; its sell_condition sections hide what they list without a value (GAMMA's
-    -- presets hide every gun, suit and helmet that way, so traders sell knives, ammo and addons)
+    -- presets hide every gun, suit and helmet that way, so traders sell knives, ammo and addons).
+    -- GAMMA's Weapon Armor Trading Fix (its vanilla_gamma option, vendor_checking) keeps back any
+    -- gun, suit or helmet a trader holds, in the presets or not
     local c = census()
+    local fix = zzz_cxv_wpn_armor_selling
+    fix = type(fix) == "table" and fix.vendor_checking
     for _, l in ipairs(c and lines(c, "arsenal_trade") or {}) do
         trade_names[l.k] = l.v or "-"
         local ok, ini = pcall(ini_file, "items\\trade\\" .. l.k .. ".ltx")
@@ -2170,7 +2176,8 @@ local function build_turns_up()
                 local need = unlock(en.cond)
                 for _, x in ipairs(lines(ini, en.sec)) do
                     local v = fields(x.v, ",")
-                    if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k] then
+                    if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]
+                        and not (fix and has_stat_card(x.k)) then
                         mark_up(x.k, "trader")
                         if turns_up[x.k] then
                             sold[x.k] = sold[x.k] or {}
@@ -2214,8 +2221,12 @@ local function build_turns_up()
         end
         -- The rounds bodies hold for the guns they carry (try_spawn_ammo): one type of each gun's
         -- ammo, a box of its item_count when that goes above zero (a dart round may come as a
-        -- slug or buckshot instead, a Barrikada round as shrapnel), and a launcher's grenades,
-        -- up to two of each without an item_count. A worn round counts as the fresh one.
+        -- slug or buckshot instead, a Barrikada round as shrapnel). A worn round counts as the
+        -- fresh one.
+        -- A launcher's grenades: since GAMMA 0.9.5.1 a body may hold one whatever its gun, the
+        -- kind its faction uses (try_spawn_grenades, gl_comm_ammo_table: a round, or "mix" for
+        -- either of MIX); before, those of its gun's launcher, up to two of each without an
+        -- item_count.
         if not carried then build_carried() end
         local function as_found(a)
             return worn_round(a) and fresh_round(a) or a
@@ -2223,6 +2234,7 @@ local function build_turns_up()
         local function body_round(a, n)
             if (n or 0) > 0 then mark_up(as_found(a), "corpse") end
         end
+        local own_roll = death_manager and type(death_manager.try_spawn_grenades) == "function"
         for s in pairs(npc_attach) do
             for _, a in ipairs(list_of(s, "ammo_class")) do
                 body_round(a, most[a])
@@ -2230,10 +2242,16 @@ local function build_turns_up()
                     body_round(alt, most[alt])
                 end
             end
-            if (ini_sys:r_float_ex(s, "grenade_launcher_status") or 0) > 0 then
+            if not own_roll and (ini_sys:r_float_ex(s, "grenade_launcher_status") or 0) > 0 then
                 for _, g in ipairs(list_of(s, "grenade_class")) do
                     body_round(g, most[g] or 2)
                 end
+            end
+        end
+        if own_roll then
+            local by_comm = script_local(death_manager, "try_spawn_grenades", "gl_comm_ammo_table")
+            for _, g in pairs(type(by_comm) == "table" and by_comm or { "mix" }) do
+                for _, r in ipairs(g == "mix" and MIX or { g }) do mark_up(r, "corpse") end
             end
         end
     end

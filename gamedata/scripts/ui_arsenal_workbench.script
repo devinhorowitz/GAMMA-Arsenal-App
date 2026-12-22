@@ -735,14 +735,7 @@ function WorkbenchPDA:CellInfo(r, c, line)
         line(T("st_arsenal_wb_kit", name_of(cell.tool), held), held > 0 and "body" or "danger")
     end
     line(cell.desc and T(cell.desc) or nil, "dim")
-    for _, prop in ipairs(cell.prop or {}) do
-        local f = ini_sys:r_string_ex(prop, "functor")
-        local mod, fn = (f or ""):match("^([%w_]+)%.([%w_]+)$")
-        if mod and _G[mod] and _G[mod][fn] then
-            local ok, s = pcall(_G[mod][fn], cell.stats, prop)
-            if ok and type(s) == "string" and s ~= "" then line(s, "body") end
-        end
-    end
+    for _, s in ipairs(W.effects(cell, self.cur.id)) do line(s, "body") end
 end
 
 function WorkbenchPDA:AttachmentInfo(i, line)
