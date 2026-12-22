@@ -107,38 +107,51 @@ local function worn_round(sec)
     return w
 end
 
-local function build_fired()
+-- The rounds are known once the guns are, so the walk over the game's configs notes the gear it
+-- meets, and the rounds, whose turn comes after: { { sec, cat }, ... } in the walk's order, cat
+-- false for a round. One walk: every call here reads the engine's configs, 25,000 sections of them.
+local function gather_gear()
     fired_set = {}
+    local gear = {}
     ini_sys:section_for_each(function(sec)
-        if ini_sys:r_string_ex(sec, "kind") == "w_ammo" then return end
-        local ok, cat = pcall(category_of, sec)
-        if ok and cat and cat ~= "melee" and not ARMOR[cat] then
-            for a in (ini_sys:r_string_ex(sec, "ammo_class") or ""):gmatch("[^,%s]+") do fired_set[a] = true end
-            if (ini_sys:r_float_ex(sec, "grenade_launcher_status") or 0) > 0 then
-                for a in (ini_sys:r_string_ex(sec, "grenade_class") or ""):gmatch("[^,%s]+") do fired_set[a] = true end
+        local ok, cat, round = pcall(category_of, sec, true)
+        if not ok then return end
+        if round then
+            gear[#gear + 1] = { sec, false }
+        elseif cat then
+            gear[#gear + 1] = { sec, cat }
+            if cat ~= "melee" and not ARMOR[cat] then
+                for a in (ini_sys:r_string_ex(sec, "ammo_class") or ""):gmatch("[^,%s]+") do fired_set[a] = true end
+                if (ini_sys:r_float_ex(sec, "grenade_launcher_status") or 0) > 0 then
+                    for a in (ini_sys:r_string_ex(sec, "grenade_class") or ""):gmatch("[^,%s]+") do fired_set[a] = true end
+                end
             end
         end
     end)
+    return gear
 end
 
-function category_of(sec)
+-- `later`: a round is not judged, only told (nil, true)
+function category_of(sec, later)
     if SKIP[sec] or sec:find("^mp_") or sec:find("^animation_") then return nil end
+    -- whatever is listed has an icon; most sections have none, and need no other read
+    if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end
     local kind = ini_sys:r_string_ex(sec, "kind")
     if kind == "w_ammo" then
+        if later then return nil, true end
         if not (fired_set and fired_set[sec]) or worn_round(sec) or HIDDEN_ROUNDS[sec] then return nil end
         if not translated(ini_sys:r_string_ex(sec, "inv_name")) then return nil end
-        if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end
         return "ammo"
     end
-    if ARMOR_CLASS[ini_sys:r_string_ex(sec, "class") or ""] then
+    local class = ini_sys:r_string_ex(sec, "class")
+    if ARMOR_CLASS[class or ""] then
         if not (kind and ARMOR_KIND[kind]) then return nil end
         if not translated(ini_sys:r_string_ex(sec, "inv_name")) then return nil end
-        if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end
         return is_helmet(sec) and "helmets" or ARMOR_REPAIR[ini_sys:r_string_ex(sec, "repair_type") or ""]
             or ARMOR_KIND[kind]
     end
     local cat = kind and KIND[kind]
-    if not cat and ini_sys:r_string_ex(sec, "class") == "WP_KNIFE" then
+    if not cat and class == "WP_KNIFE" then
         cat = "melee"
     end
     if not cat then return nil end
@@ -148,7 +161,6 @@ function category_of(sec)
         return nil                                                -- a grenade, not a launcher
     end
     if not translated(ini_sys:r_string_ex(sec, "inv_name")) then return nil end
-    if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end
     return cat
 end
 
@@ -537,6 +549,45 @@ CARD = {
 local NOT_UPGRADES = "^risk_"
 
 local trees = {}
+local elements = {}     -- upgrade -> { effects = the groups it opens, ps, prop, sil, gl = its change section's mounts }, or false
+
+local function element(el)
+    local x = elements[el]
+    if x == nil then
+        x = false
+        if ini_sys:section_exist(el) then
+            x = { effects = {}, prop = "" }
+            for g in each_of(el, "effects") do x.effects[#x.effects + 1] = g end
+            local ps = ini_sys:r_string_ex(el, "section")
+            if ps and ini_sys:section_exist(ps) then
+                x.ps, x.prop = ps, ini_sys:r_string_ex(el, "property") or ""
+            end
+        end
+        elements[el] = x
+    end
+    return x
+end
+
+-- a group's upgrades, read once
+local group_els = {}
+local function elements_of(g)
+    if not group_els[g] then
+        local out = {}
+        for el in each_of(g, "elements") do out[#out + 1] = el end
+        group_els[g] = out
+    end
+    return group_els[g]
+end
+
+-- whether an upgrade's change section mounts a suppressor or a launcher
+local mounts = {}
+local function mounts_of(ps)
+    if not mounts[ps] then
+        mounts[ps] = { sil = status(ps, "silencer_status") == 2, gl = status(ps, "grenade_launcher_status") == 2 }
+    end
+    return mounts[ps]
+end
+
 function upgrade_tree(sec)
     if trees[sec] then return trees[sec] end
     local installed, groups, seen, queue, placed = {}, {}, {}, {}, {}
@@ -553,19 +604,17 @@ function upgrade_tree(sec)
         if not seen[g] and ini_sys:section_exist(g) then
             seen[g] = true
             local group = { fixed = false }
-            for el in each_of(g, "elements") do
-                if ini_sys:section_exist(el) then
-                    for nxt in each_of(el, "effects") do
-                        queue[#queue + 1] = nxt
-                    end
+            for _, el in ipairs(elements_of(g)) do
+                local x = element(el)
+                for _, nxt in ipairs(x and x.effects or {}) do
+                    queue[#queue + 1] = nxt
                 end
-                if ini_sys:section_exist(el) and not placed[el] then
+                if x and not placed[el] then
                     placed[el] = true
                     local inst = installed[el] == true
                     group.fixed = group.fixed or inst
-                    local ps = ini_sys:r_string_ex(el, "section")
-                    if ps and ini_sys:section_exist(ps) then
-                        group[#group + 1] = { ps = ps, prop = ini_sys:r_string_ex(el, "property") or "", installed = inst }
+                    if x.ps then
+                        group[#group + 1] = { ps = x.ps, prop = x.prop, installed = inst }
                     end
                 end
             end
@@ -821,7 +870,7 @@ function build()
     for _, c in ipairs(CATEGORIES) do
         by_cat[c] = {}
     end
-    build_fired()
+    local gear = gather_gear()
     local groups, order = {}, {}
     -- a section into its model's group (its name in its category), in its variant's bucket
     local function gather(sec, cat)
@@ -872,10 +921,11 @@ function build()
             table.sort(by_cat[c], by_name)
         end
     end
-    ini_sys:section_for_each(function(sec)
-        local ok, cat = pcall(category_of, sec)
-        if ok and cat then gather(sec, cat) end
-    end)
+    for _, g in ipairs(gear) do
+        local ok, cat = true, g[2]
+        if not cat then ok, cat = pcall(category_of, g[1]) end
+        if ok and cat then gather(g[1], cat) end
+    end
     settle()
     sort_all()
     -- then what goes on them, which the guns' own sections name
@@ -1329,7 +1379,8 @@ function attachments(sec)
     for _, x in ipairs(out.launchers) do have[x.sec] = true end
     for _, g in ipairs(upgrade_tree(sec)) do
         for _, u in ipairs(g) do
-            if status(u.ps, "silencer_status") == 2 then
+            local mt = mounts_of(u.ps)
+            if mt.sil then
                 local s = item_of(ini_sys:r_string_ex(u.ps, "silencer_name"))
                 if s and not have[s.sec] then
                     have[s.sec] = true
@@ -1337,7 +1388,7 @@ function attachments(sec)
                     table.insert(out.suppressors, s)
                 end
             end
-            if status(u.ps, "grenade_launcher_status") == 2 then
+            if mt.gl then
                 local l = item_of(ini_sys:r_string_ex(u.ps, "grenade_launcher_name"))
                 if l and not have[l.sec] then
                     have[l.sec] = true
@@ -1607,8 +1658,12 @@ local MOUNTS = { { 1, "scope_status", "scope_name" }, { 2, "grenade_launcher_sta
 -- attachments (a scope of its list, not blacklisted, that makes a combination of the gun, and
 -- the mounts it takes), and the guns a kit makes of it (a scope whose combination is a gun of
 -- its own: the fighter carries that gun)
+local rolls        -- "gun|bits" -> { addons, kitted }, for build_carried and build_addons
 local function npc_rolls(s, bits, black, per_gun)
+    local key = s .. "|" .. bits
+    if rolls[key] then return rolls[key][1], rolls[key][2] end
     local addons, kitted = {}, {}
+    rolls[key] = { addons, kitted }
     if bit.band(bits, 1) ~= 0 then
         for k in each_of(s, "scopes") do
             local combo = s .. "_" .. k
@@ -1682,7 +1737,7 @@ local function slot_chances(ini, slot)
 end
 
 local function build_carried()
-    carried, npc_attach, mounted = {}, {}, {}
+    carried, npc_attach, mounted, rolls = {}, {}, {}, {}
     local ok, ini = pcall(ini_file, "items\\settings\\npc_loadouts\\npc_loadouts.ltx")
     if not (ok and ini and ini:section_exist("default")) then return end
     local black, per_gun = scope_blacklists(ini)
@@ -2130,7 +2185,7 @@ local ROUND_SWAP = { ammo_12x76_dart = { "ammo_12x76_zhekan", "ammo_12x70_buck" 
 local MIX = { "ammo_vog-25", "ammo_m209" }
 
 local function mark_up(sec, kind, name)
-    if not (sec and sec ~= "" and ini_sys:section_exist(sec)) then return end
+    if not (sec and sec ~= "" and (turns_up[sec] or ini_sys:section_exist(sec))) then return end
     turns_up[sec] = turns_up[sec] or {}
     local t = turns_up[sec]
     if kind == "story" then
@@ -2143,6 +2198,15 @@ end
 
 local function build_turns_up()
     turns_up, sold, trade_names = {}, {}, {}
+    local card, box = {}, {}      -- item -> has_stat_card, and whether it is a round
+    local function carded(s)
+        if card[s] == nil then card[s] = has_stat_card(s) end
+        return card[s]
+    end
+    local function is_round(s)
+        if box[s] == nil then box[s] = is_bullet(s) or ini_sys:r_bool_ex(s, "grenade_ammo") or false end
+        return box[s]
+    end
     -- Traders: a config some NPC's logic names (the census's [arsenal_trade]) stocks what its
     -- [trader] buy_supplies sections list with a count and a chance above zero, as trade_manager
     -- and the engine do; its sell_condition sections hide what they list without a value (GAMMA's
@@ -2156,28 +2220,25 @@ local function build_turns_up()
         trade_names[l.k] = l.v or "-"
         local ok, ini = pcall(ini_file, "items\\trade\\" .. l.k .. ".ltx")
         if ok and ini and ini:section_exist("trader") then
-            local hidden
-            for _, s in ipairs(condlist_sections(ini:r_string_ex("trader", "sell_condition"))) do
-                local d = {}
-                for _, x in ipairs(lines(ini, s)) do
-                    if x.v == nil or x.v:match("^%s*$") then d[x.k] = true end
-                end
-                if hidden == nil then
-                    hidden = d
-                else
-                    for k in pairs(hidden) do
-                        if not d[k] then hidden[k] = nil end
+            -- asked of what he stocks: GAMMA's lists of what he hides run to 5,900 lines a trader
+            local hides, hid = condlist_sections(ini:r_string_ex("trader", "sell_condition")), {}
+            local function hidden(k)
+                if hid[k] == nil then
+                    local h = #hides > 0
+                    for _, s in ipairs(hides) do
+                        h = h and ini:line_exist(s, k) and (ini:r_string_ex(s, k) or ""):match("^%s*$") ~= nil
                     end
+                    hid[k] = h
                 end
+                return hid[k]
             end
-            hidden = hidden or {}
             for _, en in ipairs(condlist_entries(ini:r_string_ex("trader", "buy_supplies"))) do
                 local tier = tonumber(en.sec:match("_(%d+)$")) or 1
                 local need = unlock(en.cond)
                 for _, x in ipairs(lines(ini, en.sec)) do
                     local v = fields(x.v, ",")
-                    if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]
-                        and not (fix and has_stat_card(x.k)) then
+                    if (tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden(x.k)
+                        and not (fix and carded(x.k)) then
                         mark_up(x.k, "trader")
                         if turns_up[x.k] then
                             sold[x.k] = sold[x.k] or {}
@@ -2212,7 +2273,7 @@ local function build_turns_up()
                     "_master", "_legend" }) do
                     for _, x in ipairs(lines(death, comm .. pv .. r)) do
                         if (tonumber(fields(x.v, ",")[1]) or 0) > 0 and (most[x.k] or 0) >= 1
-                            and not (is_bullet(x.k) or ini_sys:r_bool_ex(x.k, "grenade_ammo")) then
+                            and not is_round(x.k) then
                             mark_up(x.k, "corpse")
                         end
                     end
@@ -3566,7 +3627,7 @@ end
 -- forget the catalog (a new game, or a test)
 function reset()
     by_var, by_cat, total = nil, nil, 0
-    trees, worn_rounds, max_of = {}, {}, {}
+    trees, elements, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}, {}
     carried, stashed, stashed_eco, made, kits, worn = nil, nil, nil, nil, nil, nil
     speeds, turns_up, addon_ok, rolled, reach, model_up = nil, nil, nil, nil, nil, nil
     sold, trade_names, fired_by_index = nil, nil, nil

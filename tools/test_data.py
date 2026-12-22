@@ -95,6 +95,7 @@ SECTIONS = {
     "ammo_9x18": dict(kind="w_ammo", inv_name="st_918", inv_grid_x="1", k_hit="0.76", k_ap="0.014",
                       k_air_resistance="0.8", k_bullet_speed="1.875", **{"class": "AMMO"}),
     "ammo_unfired": dict(kind="w_ammo", inv_name="st_unfired", inv_grid_x="1", **{"class": "AMMO"}),
+    "ammo_loose_vog": dict(kind="w_ammo", grenade_ammo="true"),
     "ammo_drag": dict(kind="w_ammo", k_air_resistance="1.5"),
     "ammo_12x70_buck_self": dict(kind="w_ammo", inv_name="st_buck_self", inv_grid_x="1", k_hit="0.3", buck_shot="11",
                                  k_air_resistance="2.0", **{"class": "AMMO_S"}),
@@ -423,7 +424,7 @@ NPC = {
     "loadout_sniper": [("primary", "sniper_primary")],
     "sniper_primary": [("wpn_ak74:1:0:10", ""), ("wpn_toz34:4:0:30:100:100:0", "")],
     "loadout_blackops": [("primary", "blackops_primary")],
-    "blackops_primary": [("wpn_mp5:4:1", "")],
+    "blackops_primary": [("wpn_mp5:5:1", "")],
     # scopes no NPC gun gets
     "scope_blacklist": [("lam", "true")],
 }
@@ -478,12 +479,16 @@ DEATH = {"outfit_by_visual": [("vis_jacket", "novice_outfit,helm_x"), ("vis_jack
          # bodies' item lists, and how many of an item a body may hold
          "item_count": [("wpn_knife7", "1, 1"), ("wpn_knife8", "0, 0"), ("ammo_545", "0, 0"), ("ammo_545_ap", "0, 0"),
                         ("ammo_545_bad", "1, 3"), ("ammo_12x76_dart", "1, 2"), ("ammo_12x76_zhekan", "1, 1"),
-                        ("ammo_12x70_buck", "0, 0"), ("ammo_9x19", "1, 2"), ("ammo_unfired", "1, 1")],
+                        ("ammo_12x70_buck", "0, 0"), ("ammo_9x19", "1, 2"), ("ammo_unfired", "1, 1"),
+                        ("ammo_loose_vog", "1, 1")],
          "monolith_master": [("wpn_knife7", "0.01"), ("wpn_knife8", "0.5")],
-         "stalker": [("wpn_knife9", "0.3"), ("ammo_unfired", "0.5")]}
-# a trader: what its sell filter hides (no value), its supplies (count, chance), by goodwill
-TRADE_A = {"trader": [("buy_supplies", "{+heavy_pockets} supplies_2, supplies_1"), ("sell_condition", "trade_sell")],
-           "trade_sell": [("wpn_hidden", ""), ("wpn_knife2", "1, 1")],
+         "stalker": [("wpn_knife9", "0.3"), ("ammo_unfired", "0.5"), ("ammo_loose_vog", "0.5")]}
+# a trader: what its sell filter hides (no value; the kit and the round, each from some customers
+# only, are for sale), its supplies (count, chance), by goodwill
+TRADE_A = {"trader": [("buy_supplies", "{+heavy_pockets} supplies_2, supplies_1"),
+                      ("sell_condition", "{+heavy_pockets} trade_sell_2, trade_sell")],
+           "trade_sell": [("wpn_hidden", ""), ("wpn_knife2", "1, 1"), ("pm_kit", "")],
+           "trade_sell_2": [("wpn_hidden", ""), ("wpn_knife2", "1, 1"), ("ammo_vog", "")],
            "supplies_1": [("wpn_knife2", "1, 1"), ("wpn_hidden", "1, 1"), ("wpn_zero", "0, 1"), ("pm_kit", "1, 0.5")],
            "supplies_2": [("kobra", "2, 0.3"), ("ammo_vog", "1, 1")]}
 # a trader's tiers by goodwill (one tier for either of two factions, or Heavy Pockets); a
@@ -600,6 +605,10 @@ end
 local function lini(tbl)
     local o = {}
     function o:section_exist(sec) return tbl[sec] ~= nil end
+    function o:line_exist(sec, key)
+        for _, l in ipairs(tbl[sec] or {}) do if l[1] == key then return true end end
+        return false
+    end
     function o:line_count(sec) assert(tbl[sec], "line_count on a missing section"); return #tbl[sec] end
     function o:r_line_ex(sec, i, a, b)
         assert(tbl[sec], "r_line_ex on a missing section")
@@ -874,8 +883,8 @@ MUTANTS = {
     # the cache handing back the maximum twice, not the maximum and the value as it is
     "max_wrong_base": ("    return unpack(got, 1, got.n)", "    return got[1], got[1]"),
     "group_missing": ('"light", "medium", "heavy", "exo", "helmets" } },', '"light", "medium", "heavy", "exo" } },'),
-    "tree_twice": ("                if ini_sys:section_exist(el) and not placed[el] then\n                    placed[el] = true\n",
-                   "                if ini_sys:section_exist(el) then\n"),
+    "tree_twice": ("                if x and not placed[el] then\n                    placed[el] = true\n",
+                   "                if x then\n"),
     "armor_twice": ("        if not done[ps] then\n            done[ps] = true\n            add_upgrade(p, ps)\n        end\n",
                     "        add_upgrade(p, ps)\n"),
     "hit_power_field": ('    if key == "hit_power" then\n', "    if false then\n"),
@@ -930,8 +939,14 @@ MUTANTS = {
     "drop_novice": ('rt = (rt == "outfit_novice" and "outfit_light") or (rt == "outfit" and "outfit_medium") or rt', "rt = rt"),
     "rank_bound": ("if not top or value < top then return r[i] end", "if not top or value <= top then return r[i] end"),
     "exchange_givers": ("for _, name in ipairs(#who > 0 and x.tables or {}) do", "for _, name in ipairs(x.tables) do"),
-    "up_sell_filter": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]", "(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0"),
-    "up_count": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden[x.k]", "(tonumber(v[2]) or 0) > 0 and not hidden[x.k]"),
+    "up_sell_filter": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden(x.k)", "(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0"),
+    "up_count": ("(tonumber(v[1]) or 0) > 0 and (tonumber(v[2]) or 0) > 0 and not hidden(x.k)", "(tonumber(v[2]) or 0) > 0 and not hidden(x.k)"),
+    # an item hidden for some of his customers only, or listed with a value
+    "up_sell_some": ("h = h and ini:line_exist(s, k) and", "h = ini:line_exist(s, k) and"),
+    "up_sell_any": ("                    local h = #hides > 0\n", "                    local h = #hides > 0\n"
+                    "                    for _, s in ipairs(hides) do if ini:line_exist(s, k) then hid[k] = true return true end end\n"),
+    "up_sell_value": ('h = h and ini:line_exist(s, k) and (ini:r_string_ex(s, k) or ""):match("^%s*$") ~= nil', "h = h and ini:line_exist(s, k)"),
+    "up_sell_none": ("local h = #hides > 0", "local h = true"),
     "up_story": ('mark_up(l.k, "story", n ~= "" and n or nil)', "-- no story gear"),
     "up_corpse_count": ("if (tonumber(fields(x.v, \",\")[1]) or 0) > 0 and (most[x.k] or 0) >= 1\n",
                         "if (tonumber(fields(x.v, \",\")[1]) or 0) > 0\n"),
@@ -961,7 +976,35 @@ MUTANTS = {
     "carry_tag_whole": ('        if stat == "additional_inventory_weight" then\n            -- carry weight as the card',
                         '        if false then\n            -- carry weight as the card'),
     # reset() keeping the guns' maxima
-    "reset_max": ("    trees, worn_rounds, max_of = {}, {}, {}", "    trees, worn_rounds = {}, {}"),
+    "reset_max": ("    trees, elements, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}, {}",
+                  "    trees, elements, group_els, mounts, worn_rounds = {}, {}, {}, {}, {}"),
+    # what an upgrade opens, a group holds, or a change section mounts, kept over a reset
+    "reset_elements": ("    trees, elements, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}, {}",
+                       "    trees, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}"),
+    "reset_groups": ("    trees, elements, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}, {}",
+                     "    trees, elements, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}"),
+    "reset_mounts": ("    trees, elements, group_els, mounts, worn_rounds, max_of = {}, {}, {}, {}, {}, {}",
+                     "    trees, elements, group_els, worn_rounds, max_of = {}, {}, {}, {}, {}"),
+    "reset_rolls": ("carried, npc_attach, mounted, rolls = {}, {}, {}, {}", "carried, npc_attach, mounted, rolls = {}, {}, {}, rolls or {}"),
+    # the configs read over again: a second walk, sections without an icon, each upgrade for each
+    # gun, each loadout line's gun for each rank, a trader's whole hide list
+    "walk_twice": ("    local gear = gather_gear()\n", "    local gear = gather_gear()\n    gear = gather_gear()\n"),
+    "walk_no_icon": ('    if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end\n    local kind = ini_sys:r_string_ex(sec, "kind")\n',
+                     '    local kind = ini_sys:r_string_ex(sec, "kind")\n    if not ini_sys:r_float_ex(sec, "inv_grid_x") then return nil end\n'),
+    "element_again": ("        elements[el] = x\n", ""),
+    "group_again": ("        group_els[g] = out\n    end\n    return group_els[g]", "        return out\n    end\n    return group_els[g]"),
+    "mounts_again": ("    if not mounts[ps] then", "    if true then"),
+    "rolls_again": ("    if rolls[key] then return", "    if false then return"),
+    "hide_list_read": ("            local function hidden(k)\n", "            for _, s in ipairs(hides) do lines(ini, s) end\n            local function hidden(k)\n"),
+    # what a fighter's gun may come with, kept for the gun or the line's wish alone
+    "rolls_by_gun": ('local key = s .. "|" .. bits', "local key = s"),
+    "rolls_by_bits": ('local key = s .. "|" .. bits', "local key = bits"),
+    # a round judged as the walk meets it, before the guns after it are known; no round judged
+    "rounds_early": ("        if later then return nil, true end\n", ""),
+    "rounds_unjudged": ("        if not cat then ok, cat = pcall(category_of, g[1]) end\n", ""),
+    # an upgrade's next groups, or its property, lost on the way through what is kept of it
+    "element_effects": ('for g in each_of(el, "effects") do x.effects[#x.effects + 1] = g end', ""),
+    "element_prop": ('x.ps, x.prop = ps, ini_sys:r_string_ex(el, "property") or ""', "x.ps = ps"),
     # a scoped combination's own inv_weight, 3DSS left out; 3DSS without the upgrades' weight
     "weight_3dss": ("        if sw then\n            local up = 0", "        if false then\n            local up = 0"),
     "weight_3dss_upgrades": ('                up = up + (ps and ini_sys:r_float_ex(ps, "inv_weight") or 0)',
@@ -1035,7 +1078,8 @@ MUTANTS = {
     "no_effects": ("queue[#queue + 1] = nxt", "-- not followed"),
     "calibre": ("if not calibre(u) then opts[#opts + 1] = u.ps end", "opts[#opts + 1] = u.ps"),
     "installed_group": ("if not g.fixed then", "if true then"),
-    "mounts": ('if status(u.ps, "silencer_status") == 2 then', "if false then"),
+    "mounts": ("            if mt.sil then", "            if false then"),
+    "mounts_gl": ("            if mt.gl then", "            if false then"),
     "mount_flag": ("s.upgrade = not u.installed", "s.upgrade = false"),
     "options_calibre": ("                if calibre(u) then", "                if false then"),
     "options_modes": ('local fm = ini_sys:r_string_ex(u.ps, "fire_modes")', "local fm = nil"),
@@ -1092,8 +1136,8 @@ MUTANTS = {
     "stash_spend": ("local c = k.weight * (tv.wm or 1)", "local c = k.weight"),
     "ammo_worn": ("if not (fired_set and fired_set[sec]) or worn_round(sec) or", "if not (fired_set and fired_set[sec]) or"),
     "ammo_fired": ("if not (fired_set and fired_set[sec]) or worn_round(sec) or", "if worn_round(sec) or"),
-    "ammo_knife": ('if ok and cat and cat ~= "melee" and not ARMOR[cat] then', "if ok and cat and not ARMOR[cat] then"),
-    "ammo_device": ('if ok and cat and cat ~= "melee" and not ARMOR[cat] then', "if not ARMOR[cat or \"\"] then"),
+    "ammo_knife": ('if cat ~= "melee" and not ARMOR[cat] then', "if not ARMOR[cat] then"),
+    "ammo_device": ("        elseif cat then\n            gear[#gear + 1] = { sec, cat }\n            if cat", "        else\n            if cat then gear[#gear + 1] = { sec, cat } end\n            if cat"),
     "ammo_hidden": ("or worn_round(sec) or HIDDEN_ROUNDS[sec] then return nil end", "or worn_round(sec) then return nil end"),
     "rounds_hidden": ("and not worn_round(a) and not HIDDEN_ROUNDS[a] and", "and not worn_round(a) and"),
     "names_hidden": ('if not (worn_round(r) or HIDDEN_ROUNDS[r]) then', 'if not worn_round(r) then'),
@@ -1150,15 +1194,16 @@ MUTANTS = {
     "body_grenade": ("body_round(g, most[g] or 2)", "body_round(g, most[g])"),
     "fix_ignored": ("    fix = type(fix) == \"table\" and fix.vendor_checking\n", "    fix = false\n"),
     "fix_always": ("    fix = type(fix) == \"table\" and fix.vendor_checking\n", "    fix = type(fix) == \"table\"\n"),
-    "fix_no_armor": ("(fix and has_stat_card(x.k))", "(fix and not is_armor(x.k) and has_stat_card(x.k))"),
-    "fix_no_guns": ("(fix and has_stat_card(x.k))", "(fix and is_armor(x.k))"),
-    "fix_knives": ("(fix and has_stat_card(x.k))", '(fix and (has_stat_card(x.k) or ini_sys:r_string_ex(x.k, "ammo_class") ~= nil))'),
+    "fix_no_armor": ("(fix and carded(x.k))", "(fix and not is_armor(x.k) and carded(x.k))"),
+    "fix_no_guns": ("(fix and carded(x.k))", "(fix and is_armor(x.k))"),
+    "fix_knives": ("(fix and carded(x.k))", '(fix and (carded(x.k) or ini_sys:r_string_ex(x.k, "ammo_class") ~= nil))'),
     "body_own_roll": ('local own_roll = death_manager and type(death_manager.try_spawn_grenades) == "function"',
                       "local own_roll = false"),
     "body_own_guns": ("if not own_roll and (ini_sys", "if (ini_sys"),
     "body_own_mix": ('for _, r in ipairs(g == "mix" and MIX or { g }) do', "for _, r in ipairs({ g }) do"),
     "body_own_hidden": ('type(by_comm) == "table" and by_comm or { "mix" }', 'type(by_comm) == "table" and by_comm or {}'),
-    "body_list_skip": ('\n                            and not (is_bullet(x.k) or ini_sys:r_bool_ex(x.k, "grenade_ammo")) then', " then"),
+    "body_list_skip": ("\n                            and not is_round(x.k) then", " then"),
+    "body_list_grenades": ('box[s] = is_bullet(s) or ini_sys:r_bool_ex(s, "grenade_ammo") or false', "box[s] = is_bullet(s) or false"),
     "pen_tie": ("if class >= ap then", "if class > ap then"),
     "pen_class": ('local class = math.ceil((1 - (ini_sys:r_float_ex(sec, "hit_fraction_actor") or 1)) * 1 * 100) / 100',
                   'local class = math.floor((1 - (ini_sys:r_float_ex(sec, "hit_fraction_actor") or 1)) * 1 * 100) / 100'),
@@ -1672,7 +1717,8 @@ def main():
         except Exception as err:
             return "error: %s" % str(err)[:80]
     mk = rows("kobra", m.mounted_on)
-    check(mk == [("stalker", ["novice", "trainee", "legend"], None), ("army", ["veteran"], None)],
+    check(mk == [("stalker", ["novice", "trainee", "legend"], None), ("army", ["veteran"], None), ("isg", [], True)]
+          and rows("ak_kit", m.mounted_on) == mk[:2],
           "the fighters whose guns may come with it: a loadout line that asks for a scope on a gun that takes it, "
           "not one that asks for a suppressor only: %s" % (mk,))
     ms = rows("wpn_sil", m.mounted_on)
@@ -1990,10 +2036,10 @@ def main():
     # bodies' rounds: for the guns fighters carry, by item_count
     body = {s: bool(m.turns_up_as(s) and m.turns_up_as(s).corpse) for s in ("ammo_545", "ammo_545_ap", "ammo_12x76_dart",
                                                                "ammo_12x76_zhekan", "ammo_12x70_buck", "ammo_vog",
-                                                               "ammo_9x19", "ammo_9x18", "ammo_unfired")}
+                                                               "ammo_9x19", "ammo_9x18", "ammo_unfired", "ammo_loose_vog")}
     check(body == {"ammo_545": True, "ammo_545_ap": False, "ammo_12x76_dart": True, "ammo_12x76_zhekan": True,
                    "ammo_12x70_buck": False, "ammo_vog": True, "ammo_9x19": True, "ammo_9x18": False,
-                   "ammo_unfired": False},
+                   "ammo_unfired": False, "ammo_loose_vog": False},
           "bodies' rounds: a carried gun's with an item_count (the FMJ through its worn copy), a dart's slug, a "
           "launcher's grenade without one, not a round in a community's list: %s" % body)
     # since GAMMA 0.9.5.1 bodies roll a launcher's grenade by faction, whatever gun they held
@@ -2287,6 +2333,80 @@ def main():
     m.reset()
     check(after_reset == (before[0] + 100, before[1] + 100) and tuple(m.max_stat("wpn_ak74", "fire_rate")) == before,
           "a reset forgets the maxima: %s, then %s" % (before, after_reset))
+
+    # and what an upgrade opens, what a group holds, what an upgrade's section mounts, and what
+    # fighters' guns come with
+    def after(sec, key, value, ask):
+        was = ask()
+        keep, sections[sec][key] = sections[sec][key], value
+        m.reset()
+        now = ask()
+        sections[sec][key] = keep
+        m.reset()
+        return was, now, ask()
+    tree = lambda gun: [u.ps for gr in m.upgrade_tree(gun).values() for u in gr.values() if u is not None and hasattr(u, "ps")]
+    fits = lambda gun: [x.sec for x in m.attachments(gun).launchers.values()]
+    opens = after("up_a1", "section", "up_none", lambda: tree("wpn_ak74"))
+    holds = after("up_gr_mp5", "elements", "", lambda: tree("wpn_mp5"))
+    gl = after("up_sect_mp5_gl", "grenade_launcher_status", "0", lambda: fits("wpn_mp5"))
+    comes = after("wpn_ak74", "silencer_status", "0", lambda: [c.faction for c in m.mounted_on("wpn_sil").values()])
+    check(all(x[0] == x[2] and x[0] != x[1] for x in (opens, holds, gl, comes)),
+          "a reset forgets the upgrades and what fighters' guns come with: %s %s %s %s" % (opens, holds, gl, comes))
+
+    # what a load costs the engine: its configs (25,000 sections in GAMMA) walked once, a section
+    # without an icon asked for that only, an upgrade read once for all the guns that take it, a
+    # fighter's gun once for each wish of a loadout line, a trader's hide list never read through
+    lua.execute('''
+        ASKED, WALKS, SAVED = {}, 0, { ini_sys.r_string_ex, ini_sys.section_for_each, ini_file }
+        ini_sys.r_string_ex = function(self, sec, key)
+            local k = sec .. "|" .. key
+            ASKED[k] = (ASKED[k] or 0) + 1
+            return SAVED[1](self, sec, key)
+        end
+        ini_sys.section_for_each = function(self, fn) WALKS = WALKS + 1; return SAVED[2](self, fn) end
+        ini_file = function(name)
+            local o = SAVED[3](name)
+            local line = o.r_line_ex
+            if line then
+                o.r_line_ex = function(self, sec, ...)
+                    ASKED[name .. "|" .. sec] = (ASKED[name .. "|" .. sec] or 0) + 1
+                    return line(self, sec, ...)
+                end
+            end
+            return o
+        end''')
+    keep = sections["wpn_fort"]["upgrades"]
+    sections["wpn_fort"]["upgrades"] = "up_gr_a, up_gr_b"
+    m.reset()
+    m.build()
+    asked = dict(g.ASKED.items())
+    bare = sorted(k for k in asked if k.endswith("|kind") and sections[k[:-5]] is not None
+                  and sections[k[:-5]]["inv_grid_x"] is None)
+    walks_build = g.WALKS
+    for s in list(SECTIONS):
+        if m.entry_for(s) is not None:
+            m.upgrade_tree(s)
+            m.attachments(s)
+    asked = dict(g.ASKED.items())
+    ups = {k: n for k, n in asked.items() if n > 1 and k.split("|")[1] in ("elements", "effects", "property")}
+    twice = asked.get("up_sect_mp5_gl|silencer_status")
+    before_npc = asked.get("wpn_ak74|silencer_name", 0)
+    m.carriers("wpn_ak74")
+    npc = dict(g.ASKED.items()).get("wpn_ak74|silencer_name", 0) - before_npc
+    m.obtainable("wpn_ak74")
+    m.sold_by("wpn_knife2")
+    asked = dict(g.ASKED.items())
+    listed = {k: n for k, n in asked.items() if "trade_a.ltx|" in k}
+    lua.execute("ini_sys.r_string_ex, ini_sys.section_for_each, ini_file = SAVED[1], SAVED[2], SAVED[3]")
+    sections["wpn_fort"]["upgrades"] = keep
+    m.reset()
+    check(walks_build == 1 and g.WALKS == 1 and bare == [],
+          "the configs are walked once, a section without an icon asked for nothing else: %s, %s walks; %s"
+          % (walks_build, g.WALKS, bare[:5]))
+    check(ups == {} and twice == 1, "an upgrade and its group are read once, whichever guns take them: %s %s" % (ups, twice))
+    check(npc == 1, "a fighter's gun is read once for the same wish of three ranks' lines: %s" % npc)
+    check(listed != {} and not any("trade_sell" in k for k in listed),
+          "a trader's hide list is asked, not read through: %s" % listed)
 
     # a scoped combination's weight as 3DSS's add_scope_weight sets it: the gun's inv_weight, the
     # scope's and its upgrades', whatever the combination's own says (wpn_ak101_1p29's 4.4 holds
