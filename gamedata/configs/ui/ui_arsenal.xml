@@ -118,6 +118,15 @@
 	<entry_heading x="0" y="0" width="344" height="20">
 		<text font="letterica18" r="238" g="196" b="112" align="l" vert_align="c"/>
 	</entry_heading>
+	<!-- Last spotted's buttons, in the entry: Track or Stop tracking, and a network search beside it -->
+	<spot_track x="0" y="0" width="140" height="26" stretch="1" check_mode="0">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c"/>
+	</spot_track>
+	<spot_search x="146" y="0" width="120" height="26" stretch="1" check_mode="0">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c"/>
+	</spot_search>
 	<entry_line x="0" y="0" width="344" height="18">
 		<text font="letterica16" r="200" g="200" b="200" align="l" vert_align="t" complex_mode="1"/>
 	</entry_line>

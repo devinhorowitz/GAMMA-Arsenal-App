@@ -1,0 +1,446 @@
+--[[
+    Arsenal tracking, "last spotted": the player marks up to MAX guns he knows of (Track, on a
+    gun's page), and word of where one was seen comes his way: a fighter who had one, where he
+    was and where his squad was headed. A sighting is true when it is given and no more; Arsenal
+    never moves or makes a gun, it only says where to look. No sighting is taken while nothing is
+    tracked.
+
+    A sighting is taken when a clue comes: a PDA's data package (arsenal_intel), the rumor talk,
+    or a network search the player spends. The fighters who carry a tracked gun right then are
+    found among the Zone's objects (Modded Exes' alife():iterate_objects); a fighter's loadout
+    gun is his from the moment he is made (xrs_rnd_npc_loadout, on se_stalker_on_spawn), online
+    or not. Of them, one the source could know of is picked: one on the source's level, else one
+    of its faction. A network search knows of anyone. From then on a sighting only ages: the
+    carrier walks on, sells it or dies.
+
+    How much a sighting tells is MCM's (arsenal/spotted): HINTS, his faction and level;
+    STANDARD, the default, him, the camp he was at and where his squad was headed, and when;
+    PRECISE, also where he is now, while he lives. A novice or trainee witness only knows as
+    much as a hint.
+
+    A network search is earned: one for every ENTRIES models the player comes to know in play,
+    one for every TAGS identifications with Immersive Identification, each fighter once, and one
+    for every tool kit a mechanic takes for his next upgrade tier, besides the tier. GAMMA's
+    toolkit tasks give the actor "<mechanic>_upgrade_tier_<n>" as they take the kit; each tier
+    counts once.
+
+    Saved with the game (m_data.arsenal_tracking): the guns tracked (by model, its first
+    variant's section), up to KEEP sightings of each, newest first, the searches in hand, the
+    counts toward the next, the living fighters already identified and the tiers counted.
+--]]
+
+MAX = 3
+KEEP = 3
+ENTRIES = 25
+TAGS = 50
+STALE = 48          -- hours after which a sighting shows dimmed
+HINTS, STANDARD, PRECISE = 1, 2, 3
+
+local VERSION = 1
+local GUNS = { pistols = true, smgs = true, shotguns = true, rifles = true, snipers = true, launchers = true }
+local VAGUE = { novice = true, trainee = true }
+local NOBODY = 65535
+local KIT = "_upgrade_tier_%d+$"   -- a mechanic's tier, given for a tool kit
+
+local function fresh()
+    return { v = VERSION, tracked = {}, spots = {}, searches = 0, entries = 0, tags = 0, tagged = {}, kits = {} }
+end
+local st = fresh()
+
+local function T(id) return game.translate_string(id) end
+
+local function stamp()
+    local y, mo, d, h, mi = game.get_game_time():get()
+    return { y = y, mo = mo, d = d, h = h, mi = mi }
+end
+
+-- a day's number, so that two game dates subtract (the Julian day number)
+local function jdn(y, mo, d)
+    local a = math.floor((14 - mo) / 12)
+    local yy, mm = y + 4800 - a, mo + 12 * a - 3
+    return d + math.floor((153 * mm + 2) / 5) + 365 * yy + math.floor(yy / 4) - math.floor(yy / 100)
+        + math.floor(yy / 400) - 32045
+end
+
+-- game hours since a stamp
+function hours_since(at)
+    if type(at) ~= "table" then return 0 end
+    local y, mo, d, h, mi = game.get_game_time():get()
+    local now = (jdn(y, mo, d) * 24 + h) * 60 + mi
+    local was = (jdn(at.y or y, at.mo or mo, at.d or d) * 24 + (at.h or 0)) * 60 + (at.mi or 0)
+    return math.max(0, (now - was) / 60)
+end
+
+local function is_faction(f)
+    for _, x in ipairs(arsenal_data.FACTIONS) do
+        if x == f then return true end
+    end
+    return false
+end
+
+---------------------------------------------------------------------------------------------
+-- what is tracked
+---------------------------------------------------------------------------------------------
+
+-- whether a model can be tracked: a gun the player knows of
+function trackable(e)
+    return e ~= nil and GUNS[e.cat] == true and arsenal_intel ~= nil and arsenal_intel.listed(e) == true
+end
+
+function tracked(e)
+    return e ~= nil and st.tracked[e.sec] == true
+end
+
+-- how many guns are tracked
+function count()
+    local n = 0
+    for _ in pairs(st.tracked) do n = n + 1 end
+    return n
+end
+
+-- Track a gun or stop: true when it is so; false and "full" with MAX tracked already, false for
+-- one that cannot be tracked. A gun no longer tracked forgets its sightings.
+function set_tracked(e, on)
+    if not e then return false end
+    if not on then
+        st.tracked[e.sec], st.spots[e.sec] = nil, nil
+        return true
+    end
+    if tracked(e) then return true end
+    if not trackable(e) then return false end
+    if count() >= MAX then return false, "full" end
+    st.tracked[e.sec] = true
+    return true
+end
+
+-- a tracked gun's sightings, newest first
+function spots(e)
+    return e and st.spots[e.sec] or {}
+end
+
+function searches() return st.searches end
+
+-- how far the next network search is: models, identifications
+function next_search()
+    return ENTRIES - st.entries, TAGS - st.tags
+end
+
+---------------------------------------------------------------------------------------------
+-- who carries a tracked gun now
+---------------------------------------------------------------------------------------------
+
+local function level_of(gv)
+    local ok, l = pcall(function() return alife():level_name(game_graph():vertex(gv):level_id()) end)
+    return ok and l or nil
+end
+
+local function spot_of(se)
+    local p = se.position
+    local function r(n) return math.floor(n * 10 + 0.5) / 10 end
+    return { gv = se.m_game_vertex_id, x = r(p.x), y = r(p.y), z = r(p.z) }
+end
+
+-- a smart terrain's name (its section, "gar_smart_terrain_3_5"), when the object is one
+local function smart_name(id)
+    local s = id and id ~= NOBODY and alife_object(id)
+    return s and s:clsid() == clsid.smart_terrain and s:name() or nil
+end
+
+-- a carriers() pass: the tracked guns' sections to their models, the carriers met, the fighters
+-- already counted for a model
+local want, found, seen
+local function one(se)
+    local k = want[se:section_name()]
+    local pid = k and se.parent_id
+    if not pid or pid == NOBODY or pid == 0 or seen[k .. ":" .. pid] then return end
+    local p = alife_object(pid)
+    if not (p and IsStalker(nil, p:clsid()) and p:alive() and p.group_id ~= NOBODY and is_faction(p:community())) then
+        return
+    end
+    seen[k .. ":" .. pid] = true
+    local squad = alife_object(p.group_id)
+    local at = squad and smart_name(squad.smart_id)
+    local to = squad and smart_name(squad.assigned_target_id)
+    found[k] = found[k] or {}
+    table.insert(found[k], { id = pid, name = p:character_name(), faction = p:community(),
+        rank = ranks.get_se_obj_rank_name(p), lvl = level_of(p.m_game_vertex_id), at = spot_of(p), smart = at,
+        to = to ~= at and to or nil })
+end
+
+local function each(se)
+    pcall(one, se)
+end
+
+-- the fighters who carry a tracked gun now, by model: { [model] = { carrier, ... } }, a carrier
+-- { id, name, faction, rank, lvl, at = { gv, x, y, z }, smart, to }: the camp his squad is at and
+-- the one it is headed for (smart terrains' sections), each nil when there is none. Living
+-- fighters of a squad only: a body's gun is loot, and the actor carries his own.
+function carriers()
+    want, found, seen = {}, {}, {}
+    for k in pairs(st.tracked) do
+        local e = arsenal_data.get(k)
+        for _, v in ipairs(e and e.variants or {}) do
+            for _, s in ipairs(v.members) do want[s] = k end
+        end
+    end
+    local out = {}
+    local sim = alife()
+    if next(want) and sim and sim.iterate_objects then
+        sim:iterate_objects(each)
+        for k in pairs(st.tracked) do out[k] = found[k] end
+    end
+    want, found, seen = nil, nil, nil
+    return out
+end
+
+-- one carrier a source could know of: on its level, else of its faction; anyone for a network
+-- search (`any`)
+local function pick(list, src)
+    local near, kin = {}, {}
+    for _, c in ipairs(list or {}) do
+        if src.any or (src.lvl and c.lvl == src.lvl) then
+            near[#near + 1] = c
+        elseif src.faction and c.faction == src.faction then
+            kin[#kin + 1] = c
+        end
+    end
+    local from = #near > 0 and near or kin
+    if #from == 0 then return nil end
+    return from[math.random(#from)]
+end
+
+---------------------------------------------------------------------------------------------
+-- sightings in words
+---------------------------------------------------------------------------------------------
+
+-- MCM's setting; anything but HINTS or PRECISE reads as STANDARD
+function precision()
+    local ok, p = pcall(function() return arsenal_mcm and arsenal_mcm.spotted and arsenal_mcm.spotted() end)
+    return ok and tonumber(p) or STANDARD
+end
+
+-- a smart terrain in words ("Garbage. Train Depot"), or nil when the game has no name for it
+local function camp(name)
+    if not name then return nil end
+    local key = "st_" .. name .. "_name"
+    local s = T(key)
+    return (s and s ~= "" and s ~= key) and s or nil
+end
+
+local function age(at)
+    local h = hours_since(at)
+    if h < 1 then return T("st_arsenal_spot_now") end
+    if h < 24 then
+        local n = math.floor(h)
+        return n == 1 and T("st_arsenal_spot_hour") or string.format(T("st_arsenal_spot_hours"), tostring(n))
+    end
+    local n = math.floor(h / 24)
+    return n == 1 and T("st_arsenal_spot_day") or string.format(T("st_arsenal_spot_days"), tostring(n))
+end
+
+-- where a fighter is now, in words, or nil when he is gone (dead, or the id is another's now)
+local function now_of(s)
+    local p = s.id and alife_object(s.id)
+    if not (p and IsStalker(nil, p:clsid()) and p:alive() and p:character_name() == s.name) then return nil end
+    local squad = p.group_id ~= NOBODY and alife_object(p.group_id)
+    return camp(squad and smart_name(squad.smart_id)) or arsenal_where.place_text(spot_of(p), level_of(p.m_game_vertex_id))
+end
+
+-- what a sighting says: who and where, as precise as MCM's setting and the witness allow
+local function said(s)
+    local p = s.vague and HINTS or precision()
+    if p == HINTS then
+        return arsenal_where.who_text({ faction = s.faction }), arsenal_where.place_text(nil, s.lvl), nil, p
+    end
+    local where = camp(s.smart) or arsenal_where.place_text(s.at, s.lvl)
+    return arsenal_where.who_text({ who = s.name, faction = s.faction }), where, camp(s.to), p
+end
+
+-- A sighting as a line for the page and the news: "2 days ago: Duty fighter Ivan Petrenko,
+-- Garbage. Train Depot; headed for Agroprom. Research Institute", with where he is now when
+-- PRECISE ("now: ..." or "no longer about")
+function line(s)
+    local who, where, to, p = said(s)
+    local out = string.format(T("st_arsenal_spot_line"), age(s.when), who, where)
+    if to then out = string.format(T("st_arsenal_spot_to"), out, to) end
+    if p == PRECISE then
+        local now = now_of(s)
+        out = now and string.format(T("st_arsenal_spot_where_now"), out, now) or string.format(T("st_arsenal_spot_gone"), out)
+    end
+    return out
+end
+
+-- whether a sighting is old enough to show dimmed
+function stale(s)
+    return hours_since(s.when) >= STALE
+end
+
+---------------------------------------------------------------------------------------------
+-- clues
+---------------------------------------------------------------------------------------------
+
+local function name_of(k)
+    local e = arsenal_data.get(k)
+    return e and e.name or k
+end
+
+-- a sighting kept, newest first, and told on the PDA
+local function record(k, c, by)
+    local s = { id = c.id, name = c.name, faction = c.faction, rank = c.rank, lvl = c.lvl, at = c.at, smart = c.smart,
+        to = c.to, when = stamp(), by = by.kind, vague = by.vague or nil }
+    local list = st.spots[k] or {}
+    table.insert(list, 1, s)
+    while #list > KEEP do table.remove(list) end
+    st.spots[k] = list
+    if arsenal_mcm and arsenal_mcm.tell then
+        arsenal_mcm.tell(string.format(T("st_arsenal_spot_news"), name_of(k), line(s)))
+    end
+    return s
+end
+
+-- A PDA's data package: what its owner's PDA saw, a sighting of each tracked gun he could know
+-- of. `src`: { faction, rank, lvl } of the owner. Returns how many it gave.
+function on_pda(src)
+    local all = carriers()
+    local n = 0
+    for k in pairs(st.tracked) do
+        local c = pick(all[k], src)
+        if c then
+            record(k, c, { kind = "pda", vague = VAGUE[src.rank] })
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- The rumor talk: word this fighter could give of a tracked gun, for the talk to keep until it
+-- is told ({ k, c, vague }), or nil. `src`: { faction, rank, lvl } of the fighter.
+function word_for(src)
+    local all = carriers()
+    local keys = {}
+    for k in pairs(st.tracked) do keys[#keys + 1] = k end
+    for i = #keys, 2, -1 do
+        local j = math.random(i)
+        keys[i], keys[j] = keys[j], keys[i]
+    end
+    for _, k in ipairs(keys) do
+        local c = pick(all[k], src)
+        if c then return { k = k, c = c, vague = VAGUE[src.rank] == true } end
+    end
+    return nil
+end
+
+-- what the fighter says of it
+function rumor_text(w)
+    local s = { name = w.c.name, faction = w.c.faction, lvl = w.c.lvl, at = w.c.at, smart = w.c.smart, to = w.c.to,
+        vague = w.vague or nil }
+    local who, where, to, p = said(s)
+    if p == HINTS then return string.format(T("st_arsenal_rumor_spot_vague"), who, name_of(w.k), where) end
+    local out = string.format(T("st_arsenal_rumor_spot"), who, name_of(w.k), where)
+    return to and string.format(T("st_arsenal_rumor_spot_to"), out, to) or out
+end
+
+-- the word told: kept as a sighting
+function told(w)
+    if w and st.tracked[w.k] then record(w.k, w.c, { kind = "talk", vague = w.vague }) end
+end
+
+-- A network search spent on a tracked gun: a sighting from anywhere in the Zone. Returns it; or
+-- nil and why: "none" (no search in hand, or the gun is not tracked), "nobody" (no one carries
+-- one now; the search is kept)
+function search(e)
+    if not tracked(e) or st.searches < 1 then return nil, "none" end
+    local c = pick(carriers()[e.sec], { any = true })
+    if not c then return nil, "nobody" end
+    st.searches = st.searches - 1
+    return record(e.sec, c, { kind = "search" })
+end
+
+-- a search more, told on the PDA (`why`: the message's string id, a plain one by default)
+local function earn(why)
+    st.searches = st.searches + 1
+    if arsenal_mcm and arsenal_mcm.tell then
+        arsenal_mcm.tell(string.format(T(why or "st_arsenal_search_earned"), tostring(st.searches)))
+    end
+end
+
+-- a model the player came to know in play (arsenal_intel)
+function on_entry()
+    st.entries = st.entries + 1
+    if st.entries >= ENTRIES then
+        st.entries = st.entries - ENTRIES
+        earn()
+    end
+end
+
+-- An identification with Immersive Identification (arsenal_intel): the fighter's id and name.
+-- Each fighter counts once: II identifies one again once his tag fades, and two IDed in turn
+-- would earn searches without end. One whose id the game has since given to another (another
+-- name) counts as the new fighter. Returns whether it counted.
+function on_tag(id, name)
+    if not (id and name) or st.tagged[id] == name then return false end
+    st.tagged[id] = name
+    st.tags = st.tags + 1
+    if st.tags >= TAGS then
+        st.tags = st.tags - TAGS
+        earn()
+    end
+    return true
+end
+
+-- An info the actor received (actor_on_info_callback). A mechanic's upgrade tier is given as he
+-- takes a tool kit, and earns a network search besides. Each tier once: the engine calls back
+-- only for an info new to the actor, and the record keeps one taken away and given again from
+-- paying twice. Returns whether it counted.
+function on_info(info)
+    if type(info) ~= "string" or not info:find(KIT) or st.kits[info] then return false end
+    st.kits[info] = true
+    earn("st_arsenal_search_earned_kit")
+    return true
+end
+
+local function actor_on_info_callback(obj, info)
+    local ok, err = pcall(on_info, info)
+    if not ok then printf("! Arsenal tracking: an info (%s) failed: %s", tostring(info), tostring(err)) end
+end
+
+---------------------------------------------------------------------------------------------
+-- saving
+---------------------------------------------------------------------------------------------
+
+-- the fighters identified who are still about: a dead one is never identified again, so the
+-- list stays as long as the living ones counted, not every fighter met in a playthrough
+local function prune_tagged()
+    local keep = {}
+    for id in pairs(st.tagged) do
+        local p = alife_object(id)
+        if p and IsStalker(nil, p:clsid()) and p:alive() then keep[id] = st.tagged[id] end
+    end
+    st.tagged = keep
+end
+
+local function save_state(m_data)
+    pcall(prune_tagged)
+    m_data.arsenal_tracking = st
+end
+
+local function load_state(m_data)
+    local d = m_data.arsenal_tracking
+    st = (type(d) == "table" and d.v == VERSION) and d or fresh()
+    for _, f in ipairs({ "tracked", "spots", "tagged", "kits" }) do
+        if type(st[f]) ~= "table" then st[f] = {} end
+    end
+    for _, f in ipairs({ "searches", "entries", "tags" }) do
+        st[f] = tonumber(st[f]) or 0
+    end
+end
+
+-- for tests: the whole state, and a fresh one
+function state() return st end
+function reset() st = fresh() end
+
+function on_game_start()
+    RegisterScriptCallback("save_state", save_state)
+    RegisterScriptCallback("load_state", load_state)
+    RegisterScriptCallback("actor_on_info_callback", actor_on_info_callback)
+end

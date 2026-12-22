@@ -927,4 +927,91 @@
 	<string id="ui_mcm_arsenal_gunsmith_desc">
 		<text>Техники и торговцы за деньги рассказывают об особенном стволе, какого нет у обычных бойцов, и о том, как его достать. Если выключено, они этого не предлагают. Бесплатные разговоры о снаряжении остаются.</text>
 	</string>
+	<string id="st_arsenal_spotted">
+		<text>Последний раз видели:</text>
+	</string>
+	<string id="st_arsenal_spot_none">
+		<text>Пока никаких вестей. Читайте найденные КПК и расспрашивайте людей.</text>
+	</string>
+	<string id="st_arsenal_spot_off">
+		<text>Отслеживайте его, чтобы узнавать, где такой видели в последний раз.</text>
+	</string>
+	<string id="st_arsenal_track">
+		<text>Отслеживать</text>
+	</string>
+	<string id="st_arsenal_untrack">
+		<text>Не отслеживать</text>
+	</string>
+	<string id="st_arsenal_search">
+		<text>Поиск (%s)</text>
+	</string>
+	<string id="st_arsenal_track_full">
+		<text>Уже отслеживается стволов: %s. Снимите один, чтобы отслеживать этот.</text>
+	</string>
+	<string id="st_arsenal_track_status">
+		<text>Отслеживается %s из %s. Поисков по сети: %s; следующий через %s новых записей или %s опознаний, или за набор инструментов, отданный механику.</text>
+	</string>
+	<string id="st_arsenal_search_nobody">
+		<text>В сети сейчас ничего о нём нет. Поиск сохранён.</text>
+	</string>
+	<string id="st_arsenal_spot_now">
+		<text>Только что</text>
+	</string>
+	<string id="st_arsenal_spot_hour">
+		<text>Час назад</text>
+	</string>
+	<string id="st_arsenal_spot_hours">
+		<text>%s ч. назад</text>
+	</string>
+	<string id="st_arsenal_spot_day">
+		<text>День назад</text>
+	</string>
+	<string id="st_arsenal_spot_days">
+		<text>%s дн. назад</text>
+	</string>
+	<string id="st_arsenal_spot_line">
+		<text>%s: %s, %s</text>
+	</string>
+	<string id="st_arsenal_spot_to">
+		<text>%s; направлялся: %s</text>
+	</string>
+	<string id="st_arsenal_spot_where_now">
+		<text>%s. Сейчас: %s</text>
+	</string>
+	<string id="st_arsenal_spot_gone">
+		<text>%s. Его больше нет</text>
+	</string>
+	<string id="st_arsenal_spot_news">
+		<text>Последний раз видели, %s. %s</text>
+	</string>
+	<string id="st_arsenal_rumor_spot">
+		<text>Видел недавно: %s, а при нём %s, что ты ищешь. Место: %s.</text>
+	</string>
+	<string id="st_arsenal_rumor_spot_to">
+		<text>%s Его отряд направлялся: %s.</text>
+	</string>
+	<string id="st_arsenal_rumor_spot_vague">
+		<text>Слышал, будто %s носит %s, что ты ищешь, %s.</text>
+	</string>
+	<string id="st_arsenal_search_earned">
+		<text>Получен поиск по сети (всего: %s). Потратьте его на странице отслеживаемого ствола в Арсенале.</text>
+	</string>
+	<string id="st_arsenal_search_earned_kit">
+		<text>За набор инструментов механик заодно наведёт для вас справки: получен поиск по сети (всего: %s).</text>
+	</string>
+	<string id="ui_mcm_arsenal_spotted">
+		<text>Последний раз видели: подробность</text>
+	</string>
+	<string id="ui_mcm_arsenal_spotted_desc">
+		<text>Сколько сообщает весть об отслеживаемом стволе. Намёки: группировка носителя и локация. Обычно: кто он, в каком лагере был, куда направлялся его отряд и когда. Точно: ещё и где он сейчас. Новичок или начинающий даёт только намёки.</text>
+	</string>
+	<string id="ui_mcm_lst_arsenal_spot_hints">
+		<text>Намёки</text>
+	</string>
+	<string id="ui_mcm_lst_arsenal_spot_standard">
+		<text>Обычно</text>
+	</string>
+	<string id="ui_mcm_lst_arsenal_spot_precise">
+		<text>Точно</text>
+	</string>
 </string_table>

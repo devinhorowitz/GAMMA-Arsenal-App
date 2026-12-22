@@ -335,7 +335,7 @@ MUTANTS = {
                       "    local t = mine(offers, npc_of(a, b))\n    return t ~= nil and db.actor:money() >= t.price"),
     "pay_stale": ("    local t = offer_of(npc)\n    if not t then return end\n    pay(npc, t.price)",
                   "    local t = mine(offers, npc)\n    if not t then return end\n    pay(npc, t.price)"),
-    "rumor_stale": ("    if t and heard_of(t.g.e) then t = nil end\n", ""),
+    "rumor_stale": ("    if t and t.g and heard_of(t.g.e) then t = nil end\n", ""),
     "picks_any_owner": ("    if t and t.who ~= whose(npc) then return nil end\n", ""),
     # a gun the player has had (his collection) is no news, nor word to pass on or sell
     "owned_news": ("    local owned = new and had(e)\n", "    local owned = false\n"),
@@ -372,10 +372,10 @@ MUTANTS = {
     "api_words": ('        return how.who or game.translate_string("st_arsenal_by_someone")\n',
                   '        return game.translate_string("st_arsenal_by_someone")\n'),
     "api_unknown": ('    elseif k == "api" then', '    elseif k == "api_" then'),
-    "found_live": ("    local e = live and model(sec)", "    local e = model(sec)"),
-    "found_not_new": ("    if e and arsenal_data.obtainable(e.sec) then st.new[e.sec] = true end", "    -- not new"),
-    "found_never": ("    if e and arsenal_data.obtainable(e.sec) then st.new[e.sec] = true end",
-                    "    if e then st.new[e.sec] = true end"),
+    "found_live": ("    local e = live and m\n", "    local e = m\n"),
+    "found_not_new": ("        st.new[e.sec] = true\n        -- found in play", "        -- found in play"),
+    "found_never": ("    if e and arsenal_data.obtainable(e.sec) then\n        st.new[e.sec] = true\n        -- found in play",
+                    "    if e then\n        st.new[e.sec] = true\n        -- found in play"),
     "count_listed": ("        if e and not seen[e] and is_new(e) and listed(e) then", "        if e and not seen[e] and is_new(e) then"),
     "count_jail": ("        if e and not seen[e] and is_new(e) and listed(e) then", "        if e and not seen[e] and listed(e) then"),
     "count_once": ("            seen[e] = true\n            n = n + 1", "            n = n + 1"),
@@ -396,7 +396,7 @@ MUTANTS = {
     "tag_line": ("    local npc = tag and level.object_by_id(id)", "    local npc = tag and tag.weap and level.object_by_id(id)"),
     "tag_alive": ("    if not (npc and IsStalker(npc) and npc:alive()) then return end",
                   "    if not (npc and IsStalker(npc)) then return end"),
-    "tag_faction": ("    if not is_faction(f) then return end\n    local ok, wpn", "    local ok, wpn"),
+    "tag_faction": ("    if not is_faction(f) then return end\n    -- each fighter identified counts", "    -- each fighter identified counts"),
     "tag_fact": ("    reveal(e, how, { carried = { faction = f, rank = r } })", "    reveal(e, how)"),
     "tag_news": ('    if k == "kill" or k == "body" or k == "tag" then', '    if k == "kill" or k == "body" then'),
     "kill_who": ("who = victim:character_name(),", "who = nil,"),
@@ -410,6 +410,16 @@ MUTANTS = {
     "talk_place": ('{ kind = "talk", who = npc:character_name(), place = arsenal_where.place_of(npc) }',
                    '{ kind = "talk", who = npc:character_name() }'),
     "describe_at": ("    return at and arsenal_where.at_place(s, how.place, at.lvl) or s", "    return s"),
+    # last spotted (arsenal_tracking)
+    "entry_start": ('        if kind ~= "start" and kind ~= "found" then tracking("on_entry") end', '        tracking("on_entry")'),
+    "found_entry_twice": ('        if not was then tracking("on_entry") end', '        tracking("on_entry")'),
+    "pda_untold": ('    tracking("on_pda", { faction = c.comm, rank = c.rank, lvl = level.name() })\n', ""),
+    "tag_uncounted": ('    tracking("on_tag", id, npc:character_name())\n', ""),
+    "tag_anonymous": ('tracking("on_tag", id, npc:character_name())', 'tracking("on_tag")'),
+    "rumor_no_spot": ("        if w then\n            t = { spot = w, who = whose(npc) }", "        if false then\n            t = { spot = w, who = whose(npc) }"),
+    "rumor_spot_text": ('    if t and t.spot then return tracking("rumor_text", t.spot)', '    if false then return tracking("rumor_text", t.spot)'),
+    "told_reveals": ('    if t and t.spot then\n        tracking("told", t.spot)', '    if false then\n        tracking("told", t.spot)'),
+    "tracking_unguarded": ("    local ok, a = pcall(t[fn], ...)", "    local ok, a = true, t[fn](...)"),
 }
 
 
@@ -1203,6 +1213,86 @@ st.facts[late] = { carried = { monolith = { veteran = true }, dolg = { legend = 
     check(m.player_faction() == "dolg", "and his faction is still Duty: %s" % m.player_faction())
     lua.execute('db.actor.character_community = function() return "actor_dolg" end\n'
                 'get_actor_true_community = nil')
+
+    # last spotted (arsenal_tracking): a model come to know in play counts toward a network search,
+    # once (not his own faction's start, nor what a load finds him carrying); a PDA's package and
+    # an identification tell it; a talk tells a sighting of a tracked gun instead of a rumor and
+    # keeps it until told; a failure there costs the talk nothing
+    lua.execute("""
+        TRK, WORD = {}, nil
+        arsenal_tracking = {
+            on_entry = function() TRK[#TRK + 1] = "entry" end,
+            on_tag = function(id, name) TRK[#TRK + 1] = "tag " .. tostring(id) .. " " .. tostring(name) end,
+            on_pda = function(src)
+                TRK[#TRK + 1] = "pda " .. tostring(src.faction) .. " " .. tostring(src.rank) .. " " .. tostring(src.lvl)
+                return 1
+            end,
+            word_for = function(src)
+                TRK[#TRK + 1] = "word " .. tostring(src.faction) .. " " .. tostring(src.rank) .. " " .. tostring(src.lvl)
+                return WORD
+            end,
+            rumor_text = function(w) return "Saw one: " .. w.k end,
+            told = function(w) TRK[#TRK + 1] = "told " .. w.k end,
+        }
+    """)
+    trk = lambda: [g.TRK[i] for i in range(1, len(g.TRK) + 1)]
+    m.reset()
+    g.FOUND = lua.table_from({})
+    cb.load_state(lua.table_from({}))
+    run(lambda: cb.actor_on_first_update())
+    check("entry" not in trk(), "his own faction's gear, known from the start, counts toward no search: %s" % trk())
+    g.TRK = lua.table_from({})
+    run(lambda: m.reveal("wpn_free", lua.table_from({"kind": "kill"})))
+    run(lambda: m.reveal("wpn_free", lua.table_from({"kind": "kill"})))
+    check(trk() == ["entry"], "a model come to know in play counts, once: %s" % trk())
+    g.TRK = lua.table_from({})
+    run(lambda: m.found("wpn_eco", True))
+    run(lambda: m.found("wpn_eco", True))
+    run(lambda: m.found("wpn_army", False))
+    check(trk() == ["entry"], "one he finds in play counts, once; one a load finds him carrying, not: %s" % trk())
+    g.TRK = lua.table_from({})
+    g.PDA_INFO[360] = lua.table_from({"state": "encrypted", "contact": lua.table_from({"comm": "ecolog", "rank": "novice"})})
+    run(lambda: cb.actor_on_item_take(g.item("itm_pda_common", 360)))
+    enc = trk()
+    g.PDA_INFO[360].state = "default"
+    run(lambda: cb.actor_on_item_take(g.item("itm_pda_common", 360)))
+    check(enc == [] and "pda ecolog novice l02_garbage" in trk(),
+          "a PDA's package tells the tracker its owner's faction and rank and the level; an encrypted one once "
+          "decrypted: %s %s" % (enc, trk()))
+    upd = g.CALLBACKS.actor_on_update
+    g.TRK = lua.table_from({})
+    g.OBJS[960] = g.person(960, "army", "novice", lua.table_from([]), lua.table_from({"weapon": "wpn_army"}))
+    g.OBJS[961] = g.person(961, "army", "novice", lua.table_from([]), lua.table_from({"weapon": "wpn_army", "dead": True}))
+    for i in (960, 961):
+        g.II_ID = i
+        run(lambda: upd())
+    check(upd is not None and trk() == ["tag 960 npc 960"],
+          "an identification counts, by the fighter's id and name; one of a dead man, not: %s" % trk())
+    m.reset()
+    cb.load_state(lua.table_from({}))
+    g.TRK = lua.table_from({})
+    lua.execute('WORD = { k = "wpn_duty", c = { id = 1 } }')
+    sp = g.person(970, "freedom", "veteran")
+    said = (run(lambda: m.rumor_ok(g.db.actor, sp)), run(lambda: m.rumor_text(g.db.actor, sp)))
+    before = known()
+    run(lambda: m.rumor_told(g.db.actor, sp))
+    check(said == (True, "Saw one: wpn_duty") and trk() == ["word freedom veteran l02_garbage", "told wpn_duty"]
+          and known() == before,
+          "a talk: a sighting of a tracked gun instead of a rumor, asked by his faction, rank and level, told, "
+          "nothing learned besides: %s %s" % (said, trk()))
+    g.WORD = None
+    sp = g.person(971, "dolg", "veteran")
+    said = (run(lambda: m.rumor_ok(g.db.actor, sp)), run(lambda: m.rumor_text(g.db.actor, sp)))
+    run(lambda: m.rumor_told(g.db.actor, sp))
+    check(said[0] is True and not str(said[1]).startswith("Saw one") and len(known()) > len(before),
+          "with no sighting to give, the usual rumor: %s" % (said,))
+    lua.execute('arsenal_tracking.word_for = function() error("boom") end')
+    g.LOG = lua.table_from({})
+    sp = g.person(972, "dolg", "veteran")
+    said = run(lambda: m.rumor_ok(g.db.actor, sp))
+    check(said is True and any("tracking word_for" in str(x) and "boom" in str(x) for x in g.LOG.values()),
+          "the tracker failing: the talk goes on with a rumor, and the failure is logged: %s" % said)
+    lua.execute("arsenal_tracking = nil")
 
     print("\n%d failed" % len(fails))
     return 1 if fails else 0

@@ -6,8 +6,8 @@ its variants is found, the "found only" filter, switching categories, an entry b
 handed to its scroll view once complete, a long name that wraps without covering the line
 below it, a model's page (stat rows that list each variant's value where they differ, the
 variants with when and where each was found, the found variant's icon), a knife's page
-without a stat card, and Compare over the entry (the real arsenal_compare.script) for what has
-one.
+without a stat card, Compare over the entry (the real arsenal_compare.script) for what has
+one, and Last spotted (arsenal_tracking) on a gun's page.
 
     python test_ui.py            the real script
     python test_ui.py MUTANT     a broken copy (see MUTANTS); the run must fail
@@ -78,14 +78,17 @@ function W:GetSize() return #(self.items or {}) end
 function W:SetSelectedIndex(i) self.sel = i end
 function W:GetSelectedIndex() return self.sel end
 function W:GetSelectedItem() return self.sel and self.items[self.sel + 1] end
--- scroll view, and the scroll of a list box: MAX_SCROLL as far as anything reaches
+-- scroll view, and the scroll of a list box: MAX_SCROLL as far as anything reaches. The engine
+-- measures the view as it scrolls and keeps the position within it (CUIScrollView::SetScrollPos);
+-- GetMaxScrollPos is what it last measured, STALE_MAX when a case sets it (a read after a refill)
 MAX_SCROLL = 1000
+STALE_MAX = nil
 function W:Clear() self.content = {}; self.scroll = 0 end
 function W:AddWindow(w, auto) self.content = self.content or {}; table.insert(self.content, w) end
 function W:ScrollToBegin() self.scroll = 0 end
 function W:GetCurrentScrollPos() return self.scroll or 0 end
-function W:GetMaxScrollPos() return MAX_SCROLL end
-function W:SetScrollPos(p) self.scroll = p end
+function W:GetMaxScrollPos() return STALE_MAX or MAX_SCROLL end
+function W:SetScrollPos(p) self.scroll = math.max(0, math.min(p, MAX_SCROLL)) end
 
 -- ui_arsenal.xml must have every element asked for; utils.xml is the game's
 CScriptXmlInit = function()
@@ -792,6 +795,45 @@ MUTANTS = {
     "pages_buttons_stay": ("        b:SetWndPos(vector2():set(row.xs[i] + (back and 0 or row.shift), b:GetWndPos().y))\n", ""),
     "pages_shift_short": ("    row.shift = back:GetWndPos().x + back:GetWidth() - right", "    row.shift = back:GetWndPos().x - right"),
     "pages_shift_inverted": ("(back and 0 or row.shift)", "(back and row.shift or 0)"),
+    # Last spotted (arsenal_tracking)
+    "spot_none": ("    if trk and safe(trk.trackable, e) then\n", "    if false then\n"),
+    "spot_untrackable": ("    if trk and safe(trk.trackable, e) then\n", "    if trk then\n"),
+    "spot_unlisted": ('                text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)\n', ""),
+    "spot_stale_bright": ('safe(trk.stale, s) and "dim" or nil)', "nil)"),
+    "spot_none_silent": ('            if #list == 0 then text("entry_line", T("st_arsenal_spot_none"), "dim") end\n', ""),
+    "spot_off_silent": ('            text("entry_line", T("st_arsenal_spot_off"), "dim")\n', ""),
+    "spot_note_lost": ('            text("entry_line", self.spot_note, "warn")\n', ""),
+    "spot_note_kept": ("            self.spot_note = nil\n", ""),
+    "spot_full_ignored": ("        if not on and trk.count() >= trk.MAX then", "        if false then"),
+    "spot_full_untrack": ("        if not on and trk.count() >= trk.MAX then", "        if trk.count() >= trk.MAX then"),
+    "spot_label_fixed": ('T(on and "st_arsenal_untrack" or "st_arsenal_track")', 'T("st_arsenal_track")'),
+    "spot_track_unregistered": ('            self:Register(b, "spot_track")\n', ""),
+    "spot_search_always": ("            if on and trk.searches() > 0 then", "            if on then"),
+    "spot_search_untracked": ("            if on and trk.searches() > 0 then", "            if trk.searches() > 0 then"),
+    "spot_search_unregistered": ('                self:Register(sb, "spot_search")\n', ""),
+    "spot_search_on_track": ("sb:SetWndPos(vector2():set(sb:GetWndPos().x, y))", "sb:SetWndPos(vector2():set(0, y))"),
+    "spot_buttons_overlap": ("            y = y + b:GetHeight() + 4\n", "            y = y + 4\n"),
+    "spot_status_swapped": ('tostring(trk.searches()), tostring(ne), tostring(nt)), "dim")',
+                            'tostring(trk.searches()), tostring(nt), tostring(ne)), "dim")'),
+    "spot_no_callback": ('    self:AddCallback("spot_track", ui_events.BUTTON_CLICKED, self.OnTrack, self)\n', ""),
+    "spot_search_no_callback": ('    self:AddCallback("spot_search", ui_events.BUTTON_CLICKED, self.OnSearch, self)\n', ""),
+    "spot_track_now": ("tostring(err)) end\n    self.spot_refresh = true\n", "tostring(err)) end\n    self:ShowEntry(self.sec)\n"),
+    "spot_track_stays": ("tostring(err)) end\n    self.spot_refresh = true\n", "tostring(err)) end\n"),
+    "spot_search_stays": ('st_arsenal_search_nobody")\n    end\n    self.spot_refresh = true\n', 'st_arsenal_search_nobody")\n    end\n'),
+    "spot_search_nobody_silent": ('    elseif not s and why == "nobody" then', "    elseif false then"),
+    "spot_track_unguarded": ("local ok, err = pcall(trk.set_tracked, e, not trk.tracked(e))",
+                             "local ok, err = true, trk.set_tracked(e, not trk.tracked(e))"),
+    "spot_search_unguarded": ("local ok, s, why = pcall(trk.search, e)", "local ok, s, why = true, trk.search(e)"),
+    "spot_refresh_unheard": ("    if self.spot_refresh then\n", "    if false then\n"),
+    "spot_scroll_lost": ("            self.spot_scroll = self.detail:GetCurrentScrollPos()\n", ""),
+    "spot_scroll_now": ("            self:ShowEntry(self.sec)\n        end\n    elseif self.spot_scroll then",
+                        "            self:ShowEntry(self.sec)\n            scroll_to(self.detail, self.spot_scroll)\n"
+                        "        end\n    elseif self.spot_scroll then"),
+    "spot_scroll_kept": ("        scroll_to(self.detail, self.spot_scroll)\n        self.spot_scroll = nil\n",
+                         "        scroll_to(self.detail, self.spot_scroll)\n"),
+    # the clamp by GetMaxScrollPos scroll_to had: a stale read holds the entry short of where it was
+    "scroll_trusts_max": ("    ctrl:SetScrollPos(math.max(0, pos))\n",
+                          "    ctrl:SetScrollPos(math.max(0, math.min(pos, tonumber(ctrl:GetMaxScrollPos()) or pos)))\n"),
 }
 
 PAGES_MUTANTS = {"pages_back_ignores_flat", "pages_back_never_hidden", "pages_buttons_stay", "pages_shift_short",
@@ -2142,9 +2184,181 @@ arsenal_data.list, arsenal_data.get, arsenal_data.has_stat_card = BASE_LIST, BAS
 table.remove(arsenal_data.CATEGORIES)
 arsenal_data.ATTACHMENTS, arsenal_data.fits, arsenal_data.mounted_on = nil, nil, nil
 """)
+
+    # Last spotted (arsenal_tracking), on a gun's page after where to find it: Track; once
+    # tracked, the sightings newest first (dim once stale) or a line saying there is no word yet,
+    # Stop tracking, and a network search while one is in hand, with a note once when nobody
+    # carries one; at the most tracked, a line instead of Track; the counts. A click changes
+    # nothing until the next update, which makes the entry anew; the one after scrolls it back
+    # where it was, and then leaves it to the player
+    lua.execute("""
+TRK = { on = {}, spots = {}, searches = 0, log = {} }
+arsenal_tracking = {
+    MAX = 2,
+    trackable = function(e) return e.cat == "pistols" end,
+    tracked = function(e) return TRK.on[e.sec] == true end,
+    count = function() local n = 0 for _ in pairs(TRK.on) do n = n + 1 end return n end,
+    set_tracked = function(e, on)
+        if TRK.boom then error("boom") end
+        TRK.log[#TRK.log + 1] = (on and "track " or "untrack ") .. e.sec
+        TRK.on[e.sec] = on or nil
+        return true
+    end,
+    spots = function(e) return TRK.spots[e.sec] or {} end,
+    line = function(s) return "Seen: " .. s.name end,
+    stale = function(s) return s.old == true end,
+    searches = function() return TRK.searches end,
+    next_search = function() return 7, 12 end,
+    search = function(e)
+        if TRK.boom then error("boom") end
+        TRK.log[#TRK.log + 1] = "search " .. e.sec
+        if TRK.nobody then return nil, "nobody" end
+        TRK.searches = TRK.searches - 1
+        TRK.spots[e.sec] = TRK.spots[e.sec] or {}
+        table.insert(TRK.spots[e.sec], 1, { name = "Found" })
+        return TRK.spots[e.sec][1]
+    end,
+}
+""")
+    trk = g.TRK
+    S = STRINGS
+
+    def click(u, name):
+        """a click on a button in the entry, as the engine hands it to the page: what went wrong, or None"""
+        fn = u.cb[name] if u.cb else None
+        if fn is None:
+            return "no callback for '%s'" % name
+        try:
+            fn()
+        except Exception as ex:
+            return str(ex).splitlines()[0]
+        return None
+
+    def block(entry):
+        """the block after its heading, to its counts line: (layout element, text, color) each"""
+        ts = [(c.path, c.text, c.color) for c in entry.children.values() if c.text]
+        heads = [i for i, x in enumerate(ts) if x[1] == S["st_arsenal_spotted"]]
+        out = []
+        for x in (ts[heads[0] + 1:] if heads else []):
+            out.append(x)
+            if x[1].startswith("Tracking "):
+                break
+        return out
+
+    def widgets(entry, path, text=None):
+        return [c for c in entry.children.values() if c.path == path and (text is None or c.text == text)]
+
+    def counts(n, k):
+        return S["st_arsenal_track_status"] % (n, 2, k, 7, 12)
+
+    off, none = ("entry_line", S["st_arsenal_spot_off"], "dim"), ("entry_line", S["st_arsenal_spot_none"], "dim")
+    track, stop = ("spot_track", "Track", None), ("spot_track", "Stop tracking", None)
+    ui = m.get_ui()
+    ui.Update(ui)
+    ui.ShowEntry(ui, "wpn_pm")
+    e0 = shown(ui)
+    t = texts_of(e0)
+    b = block(e0)
+    check(S["st_arsenal_spotted"] in t and "Where to find:" in t
+          and t.index(S["st_arsenal_spotted"]) > t.index("Where to find:")
+          and b == [off, track, ("entry_line", counts(0, 0), "dim")],
+          "Last spotted, after where to find it: a line saying what tracking gives, Track, the counts: %s" % b)
+    btn = widgets(e0, "spot_track")
+    above = widgets(e0, "entry_line", S["st_arsenal_spot_off"])
+    below = widgets(e0, "entry_line", counts(0, 0))
+    check(btn and above and below and btn[0].y >= above[0].y + above[0].h and below[0].y >= btn[0].y + btn[0].h,
+          "Track below the line, the counts below Track")
+    ui.ShowEntry(ui, "wpn_ak74")
+    check(S["st_arsenal_spotted"] not in texts_of(shown(ui)), "none on the page of what cannot be tracked")
+
+    ui.ShowEntry(ui, "wpn_pm")
+    e0 = shown(ui)
+    e0["marker"] = True
+    ui.detail.scroll = 300
+    err = click(ui, "spot_track")
+    check(err is None and list(trk.log.values()) == ["track wpn_pm"] and shown(ui)["marker"] is True,
+          "Track tracks it, and the entry stays as it is through the click: %s %s" % (err, list(trk.log.values())))
+    ui.Update(ui)
+    e1 = shown(ui)
+    b = block(e1)
+    check(e1["marker"] is None and b == [none, stop, ("entry_line", counts(1, 0), "dim")],
+          "the next update makes it anew: no word yet, Stop tracking, no search while none is in hand: %s" % b)
+    check(ui.detail.scroll == 0, "not scrolled in that update, before the view has measured it: %s" % ui.detail.scroll)
+    # GetMaxScrollPos then may still read short, as a refill leaves it (Workbench read 1 in game)
+    g.STALE_MAX = 250
+    ui.Update(ui)
+    g.STALE_MAX = None
+    check(ui.detail.scroll == 300, "scrolled back where it was at the next, whatever GetMaxScrollPos reads: %s"
+          % ui.detail.scroll)
+    ui.detail.scroll = 50
+    ui.Update(ui)
+    check(ui.detail.scroll == 50, "then left where the player scrolls it: %s" % ui.detail.scroll)
+
+    lua.execute('TRK.spots.wpn_pm = { { name = "Ivan" }, { name = "Petro", old = true } }; TRK.searches = 2')
+    ui.ShowEntry(ui, "wpn_pm")
+    e2 = shown(ui)
+    b = block(e2)
+    check(b == [("entry_line", "Seen: Ivan", None), ("entry_line", "Seen: Petro", "dim"), stop,
+                ("spot_search", "Search (2)", None), ("entry_line", counts(1, 2), "dim")],
+          "the sightings, a stale one dim; Search with the searches in hand: %s" % b)
+    tb, sb = widgets(e2, "spot_track"), widgets(e2, "spot_search")
+    check(tb and sb and sb[0].y == tb[0].y and sb[0].x >= tb[0].x + tb[0].w,
+          "Search beside Stop tracking: %s" % ([(w.x, w.y, w.w) for w in tb + sb],))
+    err = click(ui, "spot_search")
+    ui.Update(ui)
+    b = block(shown(ui))
+    check(err is None and [x[1] for x in b[:3]] == ["Seen: Found", "Seen: Ivan", "Seen: Petro"]
+          and ("spot_search", "Search (1)", None) in b,
+          "a search spent: its sighting first, one search fewer: %s %s" % (err, b))
+    lua.execute("TRK.nobody = true")
+    err = click(ui, "spot_search")
+    ui.Update(ui)
+    b = block(shown(ui))
+    check(err is None and ("entry_line", S["st_arsenal_search_nobody"], "warn") in b
+          and ("spot_search", "Search (1)", None) in b,
+          "nobody carries one: a note says so, and the search is kept: %s %s" % (err, b))
+    ui.ShowEntry(ui, "wpn_pm")
+    check(S["st_arsenal_search_nobody"] not in [x[1] for x in block(shown(ui))], "the note shows once")
+    lua.execute("TRK.nobody = nil")
+
+    ui.ShowEntry(ui, "wpn_fort")
+    b = block(shown(ui))
+    check(b == [off, track, ("entry_line", counts(1, 1), "dim")],
+          "another gun, untracked: Track, and no search though one is in hand: %s" % b)
+    lua.execute("TRK.on.wpn_ghost = true")
+    ui.ShowEntry(ui, "wpn_fort")
+    b = block(shown(ui))
+    check(b == [off, ("entry_line", S["st_arsenal_track_full"] % "2", "warn"), ("entry_line", counts(2, 1), "dim")],
+          "at the most tracked: a line saying so instead of Track: %s" % b)
+    ui.ShowEntry(ui, "wpn_pm")
+    check(stop in block(shown(ui)), "and a tracked gun can still be dropped")
+    err = click(ui, "spot_track")
+    ui.Update(ui)
+    b = block(shown(ui))
+    check(err is None and list(trk.log.values())[-1] == "untrack wpn_pm" and b[:2] == [off, track],
+          "Stop tracking drops it: %s %s" % (err, b))
+
+    lua.execute("TRK.boom = true")
+    n = len(g.logged)
+    err1 = click(ui, "spot_track")
+    err2 = click(ui, "spot_search")
+    ui.Update(ui)
+    log = list(g.logged.values())[n:]
+    check(err1 is None and err2 is None and any("tracking wpn_pm" in x and "boom" in x for x in log)
+          and any("network search for wpn_pm" in x and "boom" in x for x in log),
+          "a tracking call that fails is logged, never raised in the click: %s %s %s" % (err1, err2, log))
+    lua.execute("arsenal_tracking, TRK = nil, nil")
     print("\n%d failed" % len(fails))
     return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # a run that stops midway (a nil call, a callback missing) has failed, and says so as a FAIL
+    # line, as the mutant sweep reads it
+    try:
+        sys.exit(main())
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        print("FAIL  the run stopped: %s: %s" % (type(ex).__name__, (str(ex).splitlines() or [""])[0]))
+        sys.exit(1)

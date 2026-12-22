@@ -545,4 +545,12 @@ wolf.character_community = function() return "stalker" end
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # a run that stops midway (a nil call, an error let through) has failed, and says so as a
+    # FAIL line, as the mutant sweep reads it
+    try:
+        sys.exit(main())
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        print("FAIL  the run stopped: %s: %s" % (type(ex).__name__, (str(ex).splitlines() or [""])[0]))
+        sys.exit(1)

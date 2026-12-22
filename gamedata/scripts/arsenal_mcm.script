@@ -14,8 +14,10 @@
     the Silence box at the foot of Arsenal's pages, which writes the same option. "Paid word of
     special guns" is the talk where a technician or trader sells word of a special gun
     (arsenal_intel.gunsmith_ok); on until the player turns it off, which leaves the free talk about
-    gear alone. "Show where items are defined" ends each model's page with the files the game read
-    it from (arsenal_sources), for modders; off until the player turns it on.
+    gear alone. "Last spotted: detail" is how much a sighting of a gun the player tracks tells
+    (arsenal_tracking): hints, standard (as it ships) or precise. "Show where items are defined"
+    ends each model's page with the files the game read it from (arsenal_sources), for modders;
+    off until the player turns it on.
 --]]
 
 -- The release and its author, on the line at the foot of every page, so a screenshot says which
@@ -46,6 +48,9 @@ function on_mcm_load()
             { id = "count_seen", type = "check", val = 1, def = false },
             { id = "jailbreak", type = "check", val = 1, def = false },
             { id = "gunsmith", type = "check", val = 1, def = true },
+            -- how much a sighting of a tracked gun tells (arsenal_tracking): hints, standard, precise
+            { id = "spotted", type = "radio_h", val = 2, def = 2,
+              content = { { 1, "arsenal_spot_hints" }, { 2, "arsenal_spot_standard" }, { 3, "arsenal_spot_precise" } } },
             { id = "news", type = "check", val = 1, def = true },
             { id = "sources", type = "check", val = 1, def = false },
             { id = "about", type = "desc", text = "ui_mcm_arsenal_about" },
@@ -119,6 +124,14 @@ end
 function gunsmith()
     local ok, v = pcall(opt, "arsenal/gunsmith")
     return not (ok and v == false)
+end
+
+-- how much a sighting of a tracked gun tells: 1 hints, 2 standard, 3 precise; standard while
+-- unset or MCM is missing
+function spotted()
+    local ok, v = pcall(opt, "arsenal/spotted")
+    v = ok and tonumber(v)
+    return (v and v >= 1 and v <= 3) and v or 2
 end
 
 -- whether Arsenal's PDA messages are on: true unless the player silenced them

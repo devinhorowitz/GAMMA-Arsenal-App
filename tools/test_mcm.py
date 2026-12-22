@@ -145,6 +145,14 @@ MUTANTS = {
     "tab_def": ('{ id = "pda_tab", type = "check", val = 1, def = false }', '{ id = "pda_tab", type = "check", val = 1 }'),
     "tab_any": ('pcall(opt, "arsenal/pda_tab")\n    return (ok and v == true) or false',
                 'pcall(opt, "arsenal/pda_tab")\n    return ok'),
+    # Last spotted's detail (arsenal_tracking.precision)
+    "spot_def": ('{ id = "spotted", type = "radio_h", val = 2, def = 2,', '{ id = "spotted", type = "radio_h", val = 2,'),
+    "spot_dropped": ('            { id = "spotted", type = "radio_h", val = 2, def = 2,\n'
+                     '              content = { { 1, "arsenal_spot_hints" }, { 2, "arsenal_spot_standard" }, '
+                     '{ 3, "arsenal_spot_precise" } } },\n', ""),
+    "spot_range": ("return (v and v >= 1 and v <= 3) and v or 2", "return v or 2"),
+    "spot_unset_hints": ("return (v and v >= 1 and v <= 3) and v or 2", "return (v and v >= 1 and v <= 3) and v or 1"),
+    "spot_unguarded": ('    local ok, v = pcall(opt, "arsenal/spotted")', '    local ok, v = true, opt("arsenal/spotted")'),
 }
 
 
@@ -194,16 +202,16 @@ def main():
     # fill (measured with the collector stopped and the JIT off)
     per_read = lua.eval("""function(m, n)
         if jit then jit.off() end
-        m.jailbreak(); m.news(); m.flat_key(); m.count_seen(); m.gunsmith(); m.sources()
+        m.jailbreak(); m.news(); m.flat_key(); m.count_seen(); m.gunsmith(); m.sources(); m.spotted()
         collectgarbage("collect"); collectgarbage("stop")
         local before = collectgarbage("count")
-        for _ = 1, n do m.jailbreak(); m.news(); m.flat_key(); m.count_seen(); m.gunsmith(); m.sources() end
+        for _ = 1, n do m.jailbreak(); m.news(); m.flat_key(); m.count_seen(); m.gunsmith(); m.sources(); m.spotted() end
         local kb = collectgarbage("count") - before
         collectgarbage("restart")
         if jit then jit.on() end
         return kb * 1024 / n
     end""")(m, 2000)
-    check(per_read < 1, "reading the options makes no closure: %.1f bytes for six reads" % per_read)
+    check(per_read < 1, "reading the options makes no closure: %.1f bytes for seven reads" % per_read)
     # "Show where items are defined": a check box, off by default, for modders
     src = [o for o in opts.gr.values() if o.id == "sources"]
     check(len(src) == 1 and src[0].type == "check" and src[0]["def"] is False,
@@ -228,6 +236,31 @@ def main():
     check(m.gunsmith() is True, "on without MCM")
     g.ui_mcm = mcm
     g.options["arsenal/gunsmith"] = None
+
+    # "Last spotted: detail": how much a sighting of a tracked gun tells (arsenal_tracking), MCM's
+    # three-way picker, standard as it ships; a value out of range, or no MCM, reads as standard
+    spot = [o for o in opts.gr.values() if o.id == "spotted"]
+    content = [list(c.values()) for c in spot[0].content.values()] if spot else []
+    check(len(spot) == 1 and spot[0].type == "radio_h" and spot[0]["def"] == 2
+          and content == [[1, "arsenal_spot_hints"], [2, "arsenal_spot_standard"], [3, "arsenal_spot_precise"]],
+          "Last spotted's detail is a picker of hints, standard and precise, standard by default: %s" % content)
+    check(m.spotted() == 2, "standard while the option is unset: %s" % m.spotted())
+    got = []
+    for v in (1, 3, "3", 0, 7, "x"):
+        g.options["arsenal/spotted"] = v
+        got.append(m.spotted())
+    check(got == [1, 3, 3, 2, 2, 2], "hints or precise once picked, standard for what is out of range: %s" % got)
+    g.options["arsenal/spotted"] = 3
+    mcm, g.ui_mcm = g.ui_mcm, None
+    check(m.spotted() == 2, "standard without MCM: %s" % m.spotted())
+    g.ui_mcm = lua.eval("{ get = function() error('MCM broke') end }")
+    try:
+        broken = m.spotted()
+    except L.LuaError as e:
+        broken = "error: %s" % str(e).splitlines()[0]
+    check(broken == 2, "and standard when MCM fails to answer: %s" % broken)
+    g.ui_mcm = mcm
+    g.options["arsenal/spotted"] = None
 
     # "Arsenal tab in the PDA": offered only where there is a choice, with MAC and Modded Exes' tab
     # registry both (without MAC the tab is there anyway, without the registry the tile), after the
@@ -390,8 +423,11 @@ def main():
         return set(re.findall(r'<string id="([^"]+)">', io.open(p, encoding="cp1251").read()))
     eng, rus = ids("eng"), ids("rus")
     check(eng == rus, "English and Russian hold the same strings: %s %s" % (sorted(eng - rus), sorted(rus - eng)))
-    opts = [o.id for o in m.on_mcm_load().gr.values() if o.type in ("check", "key_bind")]
+    gr = list(m.on_mcm_load().gr.values())
+    own = [o for o in gr if o.type in ("check", "key_bind") or (o.type == "radio_h" and not o.hint)]
+    opts = [o.id for o in own]
     need = ["ui_mcm_arsenal_" + i + s for i in opts for s in ("", "_desc")]
+    need += ["ui_mcm_lst_" + c[2] for o in own if o.type == "radio_h" for c in o.content.values()]
     missing = [n for n in need if n not in eng or n not in rus]
     check(not missing, "every option's label and description, in both: %s" % (missing or opts))
     g.ui_mcm = None

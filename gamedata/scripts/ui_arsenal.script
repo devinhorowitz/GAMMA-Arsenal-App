@@ -181,6 +181,10 @@ function ArsenalPDA:__init(flat) super()
     self:AddCallback("cmp_add", ui_events.BUTTON_CLICKED, self.OnCompare, self)
     self.cmp_status = xml:InitTextWnd("cmp_status", self)
     self.detail = xml:InitScrollView("detail", self)
+    -- in the entry's Last spotted (ShowEntry makes the buttons with it, under these names, each
+    -- time): Track or Stop tracking, and a network search
+    self:AddCallback("spot_track", ui_events.BUTTON_CLICKED, self.OnTrack, self)
+    self:AddCallback("spot_search", ui_events.BUTTON_CLICKED, self.OnSearch, self)
 
     -- the footer, the same on every page: Silence, the jailbreak lamp, and the line naming the
     -- app, its version and its author, so a screenshot says which Arsenal it shows and how
@@ -336,11 +340,15 @@ end
 -- the model the catalog shows at its next open (show_next, arsenal_api.open), or nil
 local next_sec
 
--- a list or scroll view back where it was scrolled, as far as it still reaches
+-- a list or scroll view back where it was scrolled, as far as it still reaches. The engine's
+-- SetScrollPos measures the view first and keeps the position within it
+-- (CUIScrollView::SetScrollPos), so it is left to that, as in Workbench. GetMaxScrollPos is no
+-- bound to clamp by: it is what the view last measured, stale after a refill (Workbench read 1 in
+-- game, 2026-10-31), and the content's whole height, not the furthest the view scrolls (1418 for
+-- an entry that scrolled to 914 in a view 504 tall, in game, 2026-11-17)
 local function scroll_to(ctrl, pos)
     if not (ctrl and pos) then return end
-    local ok, top = pcall(function() return ctrl:GetMaxScrollPos() end)
-    ctrl:SetScrollPos(math.max(0, math.min(pos, ok and tonumber(top) or pos)))
+    ctrl:SetScrollPos(math.max(0, pos))
 end
 
 -- every time the page is opened: what is found and known may have changed. It opens where the
@@ -458,6 +466,19 @@ end
 function ArsenalPDA:Update()
     CUIScriptWnd.Update(self)
     if self.restore then self:Restore() end
+    -- the entry made anew after a click in it (OnTrack, OnSearch: never during the click, which
+    -- would free the button being clicked), and scrolled back where it was a frame later, once
+    -- the view has measured it
+    if self.spot_refresh then
+        self.spot_refresh = nil
+        if self.sec then
+            self.spot_scroll = self.detail:GetCurrentScrollPos()
+            self:ShowEntry(self.sec)
+        end
+    elseif self.spot_scroll then
+        scroll_to(self.detail, self.spot_scroll)
+        self.spot_scroll = nil
+    end
     view.cat_scroll = self.cat_list:GetCurrentScrollPos()
     view.wpn_scroll = self.wpn_list:GetCurrentScrollPos()
     view.detail_scroll = self.detail:GetCurrentScrollPos()
@@ -1237,6 +1258,30 @@ function ArsenalPDA:OnCompare()
     end
 end
 
+-- Track, or Stop tracking, the gun shown; the entry is made anew at the next update
+function ArsenalPDA:OnTrack()
+    local trk = arsenal_tracking
+    local e = trk and self.sec and arsenal_data.get(self.sec)
+    if not e then return end
+    local ok, err = pcall(trk.set_tracked, e, not trk.tracked(e))
+    if not ok then printf("[arsenal] tracking %s: %s", tostring(self.sec), tostring(err)) end
+    self.spot_refresh = true
+end
+
+-- a network search spent on the gun shown: a sighting, or a line saying nobody carries one now
+function ArsenalPDA:OnSearch()
+    local trk = arsenal_tracking
+    local e = trk and self.sec and arsenal_data.get(self.sec)
+    if not e then return end
+    local ok, s, why = pcall(trk.search, e)
+    if not ok then
+        printf("[arsenal] network search for %s: %s", tostring(self.sec), tostring(s))
+    elseif not s and why == "nobody" then
+        self.spot_note = game.translate_string("st_arsenal_search_nobody")
+    end
+    self.spot_refresh = true
+end
+
 function ArsenalPDA:OnAction(i)
     local a = self.action_list and self.action_list[i]
     if not a then return end
@@ -1755,6 +1800,51 @@ function ArsenalPDA:ShowEntry(sec)
     end
     if not any then
         line(game.translate_string(full and "st_arsenal_no_source" or "st_arsenal_where_unknown"), "dim")
+    end
+
+    -- Last spotted (arsenal_tracking), for a gun the player knows of: while it is tracked, what
+    -- word has come of where one was seen, newest first, dimmed once stale; Track or Stop
+    -- tracking; a network search while one is in hand; and how many guns are tracked of the
+    -- most, the searches in hand and how far the next is
+    local trk = arsenal_tracking
+    if trk and safe(trk.trackable, e) then
+        local T = game.translate_string
+        y = y + GAP
+        text("entry_heading", T("st_arsenal_spotted"))
+        rule()
+        local on = trk.tracked(e)
+        if on then
+            local list = trk.spots(e)
+            if #list == 0 then text("entry_line", T("st_arsenal_spot_none"), "dim") end
+            for _, s in ipairs(list) do
+                text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)
+            end
+        else
+            text("entry_line", T("st_arsenal_spot_off"), "dim")
+        end
+        if self.spot_note then
+            text("entry_line", self.spot_note, "warn")
+            self.spot_note = nil
+        end
+        if not on and trk.count() >= trk.MAX then
+            text("entry_line", string.format(T("st_arsenal_track_full"), tostring(trk.MAX)), "warn")
+        else
+            y = y + 2
+            local b = xml:Init3tButton("spot_track", entry)
+            b:SetWndPos(vector2():set(b:GetWndPos().x, y))
+            b:TextControl():SetText(T(on and "st_arsenal_untrack" or "st_arsenal_track"))
+            self:Register(b, "spot_track")
+            if on and trk.searches() > 0 then
+                local sb = xml:Init3tButton("spot_search", entry)
+                sb:SetWndPos(vector2():set(sb:GetWndPos().x, y))
+                sb:TextControl():SetText(string.format(T("st_arsenal_search"), tostring(trk.searches())))
+                self:Register(sb, "spot_search")
+            end
+            y = y + b:GetHeight() + 4
+        end
+        local ne, nt = trk.next_search()
+        text("entry_line", string.format(T("st_arsenal_track_status"), tostring(trk.count()), tostring(trk.MAX),
+            tostring(trk.searches()), tostring(ne), tostring(nt)), "dim")
     end
 
     -- the variants, shown variant's first

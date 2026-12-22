@@ -160,6 +160,17 @@ local function news_soon()
     end
 end
 
+-- arsenal_tracking ("last spotted") by one of its functions, caught and logged: a failure there
+-- is no reason to lose what is learned here, and in a talk it would be fatal
+local function tracking(fn, ...)
+    local t = arsenal_tracking
+    if not (t and t[fn]) then return nil end
+    local ok, a = pcall(t[fn], ...)
+    if ok then return a end
+    printf("[arsenal] tracking %s: %s", fn, tostring(a))
+    return nil
+end
+
 -- whether the player has had one of a model (arsenal_collection)
 local function had(e)
     return arsenal_collection ~= nil and arsenal_collection.entry_found(e) ~= nil
@@ -188,6 +199,10 @@ function reveal(x, how, fact, study, quiet)
     local owned = new and had(e)
     if new then
         st.known[k] = { at = stamp(), how = how }
+        -- a model come to know in play counts toward a network search; the player's own faction's
+        -- gear, known from the start, and one he finds (found(), which counts it) do not here
+        local kind = how and how.kind
+        if kind ~= "start" and kind ~= "found" then tracking("on_entry") end
         if not (quiet or owned) then
             st.new[k] = true
             pending[#pending + 1] = { e = e, how = how }
@@ -430,9 +445,15 @@ end
 -- (`live`: after the scan when a save loads), it is new, like what the news tells of, until
 -- it is read; what the player carries when a save loads is not.
 function found(sec, live)
+    local m = model(sec)
+    local was = m ~= nil and st.known[m.sec] ~= nil
     reveal(sec, { kind = "found" }, nil, true, true)
-    local e = live and model(sec)
-    if e and arsenal_data.obtainable(e.sec) then st.new[e.sec] = true end
+    local e = live and m
+    if e and arsenal_data.obtainable(e.sec) then
+        st.new[e.sec] = true
+        -- found in play, and new to him: an entry toward a network search
+        if not was then tracking("on_entry") end
+    end
 end
 
 -- the gear on a fighter or in a box, and what is on its guns (arsenal_data.mounted_addons):
@@ -545,6 +566,8 @@ local function on_pda(obj)
         if not g then break end
         reveal(g.e, { kind = "pda", faction = c.comm, who = c.name }, gear_fact(g, f), SPECS[obj:section()] == true)
     end
+    -- and what its owner saw of the guns the player tracks, here or among his own
+    tracking("on_pda", { faction = c.comm, rank = c.rank, lvl = level.name() })
 end
 
 local function scan_pdas()
@@ -693,6 +716,8 @@ local function on_identify()
     if not (npc and IsStalker(npc) and npc:alive()) then return end
     local f = npc:character_community()
     if not is_faction(f) then return end
+    -- each fighter identified counts toward a network search, once
+    tracking("on_tag", id, npc:character_name())
     local ok, wpn = pcall(npc.best_weapon, npc)
     local e = ok and wpn and model(wpn:section())
     if not e then return end
@@ -738,16 +763,23 @@ end
 
 -- anyone willing: one thing his faction, an ally or an enemy carries, once a day. What he would
 -- have told, the player may have heard of since he picked it (from another, or by finding one):
--- then he picks again, so the day's talk is never spent on nothing new
+-- then he picks again, so the day's talk is never spent on nothing new. One who could know of a
+-- fighter with a gun the player tracks (arsenal_tracking: on his level, or of his faction) tells
+-- that instead, a sighting (`spot`).
 function rumor_ok(a, b)
     local npc = npc_of(a, b)
     if not willing(npc) or se_load_var(npc:id(), npc:name(), TALKED) == day() then return false end
     local t = mine(rumors, npc)
-    if t and heard_of(t.g.e) then t = nil end
+    if t and t.g and heard_of(t.g.e) then t = nil end
     if not t then
         local rank = ranks.get_obj_rank_name(npc)
-        local g, f = word_of(npc:character_community(), rank)
-        t = g and { g = g, f = f, specs = KNOWS_SPECS[rank] == true, who = whose(npc) } or nil
+        local w = tracking("word_for", { faction = npc:character_community(), rank = rank, lvl = level.name() })
+        if w then
+            t = { spot = w, who = whose(npc) }
+        else
+            local g, f = word_of(npc:character_community(), rank)
+            t = g and { g = g, f = f, specs = KNOWS_SPECS[rank] == true, who = whose(npc) } or nil
+        end
     end
     rumors[npc:id()] = t
     return t ~= nil
@@ -755,6 +787,7 @@ end
 
 function rumor_text(a, b)
     local t = mine(rumors, npc_of(a, b))
+    if t and t.spot then return tracking("rumor_text", t.spot) or game.translate_string("st_arsenal_rumor_none") end
     if not t then return game.translate_string("st_arsenal_rumor_none") end
     return string.format(game.translate_string(t.specs and "st_arsenal_rumor_specs" or "st_arsenal_rumor"),
         faction_name(t.f), t.g.e.name)
@@ -765,7 +798,9 @@ function rumor_told(a, b)
     local t = mine(rumors, npc)
     rumors[npc:id()] = nil
     se_save_var(npc:id(), npc:name(), TALKED, day())
-    if t then
+    if t and t.spot then
+        tracking("told", t.spot)
+    elseif t then
         reveal(t.g.e, { kind = "talk", who = npc:character_name(), place = arsenal_where.place_of(npc) }, gear_fact(t.g, t.f),
             t.specs)
     end
