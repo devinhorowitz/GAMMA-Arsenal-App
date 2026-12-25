@@ -22,6 +22,12 @@ newest finds, any row of the stat card, or weight (rounds by damage and armor pi
 arrow beside it turns the order round. What you haven't studied yet goes last, so sorting gives
 nothing away. Arsenal opens where you left it.
 
+**Find by name**, over the models, looks through everything you know of, whatever the category:
+type a few letters of the name, in any order of words and without the dashes (`ak74`). Emptying
+the box, or a click on the left, ends the search. You type in Arsenal's own window (see "Three
+ways to open it"), since the game's PDA closes on some of the keys; in the PDA, the button opens that
+window for you.
+
 ![The Sort list open over the pistols: name, newest finds, each row of the gun card, and weight](media/sort_screenshot.png)
 
 ## You learn as you play

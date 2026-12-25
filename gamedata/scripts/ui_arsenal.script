@@ -37,6 +37,9 @@ local GLOW_MIN, GLOW_MAX, GLOW_PERIOD = 40, 110, 2000
 local MAX_ACTIONS = 1
 -- the guns tracked at most (arsenal_tracking.MAX), each with its buttons on the tracked guns' page
 local MAX_TRACKED = 3
+-- finding a model by name: the letters and digits it takes to look, and how long the typing has
+-- to rest first, in ms (each look fills the list anew)
+local FIND_MIN, FIND_WAIT = 2, 200
 local actions = {}      -- { { id, label, show, run }, ... }, in the order added
 
 -- an icon's brightness in a model's row, by the row's role: full once found, grayed while not,
@@ -175,6 +178,24 @@ function ArsenalPDA:__init(flat) super()
     self:Register(self.wpn_list, "wpn_list")
     self:AddCallback("wpn_list", ui_events.LIST_ITEM_SELECT, self.OnWeapon, self)
     self:AddCallback("wpn_list", ui_events.LIST_ITEM_CLICKED, self.OnWeaponClicked, self)
+    -- over the model list, finding a model by name: the box in the flat window, whose keys go to
+    -- it first. Not in the PDA: the 2D one closes on the keys bound to it, a letter among them,
+    -- before a box would see them, and with the 3D one in hand no key reaches the page at all
+    -- (CUIPdaWnd::OnKeyboardAction). There a button opens the flat window on the box
+    if self.flat then
+        self.search = xml:InitEditBox("search_box", self)
+        self:Register(self.search, "search_box")
+        self:AddCallback("search_box", ui_events.EDIT_TEXT_COMMIT, self.OnFindNow, self)
+        self.search_hint = xml:InitTextWnd("search_hint", self)
+        self.search_clear = xml:Init3tButton("search_clear", self)
+        self.search_clear:Show(false)
+        self:Register(self.search_clear, "search_clear")
+        self:AddCallback("search_clear", ui_events.BUTTON_CLICKED, self.OnFindClear, self)
+    else
+        self.search_open = xml:Init3tButton("search_open", self)
+        self:Register(self.search_open, "search_open")
+        self:AddCallback("search_open", ui_events.BUTTON_CLICKED, self.OnFindOpen, self)
+    end
     xml:InitStatic("rule_wpn", self)
     -- over the entry: Compare and its line, hidden until a model that compares is shown
     self.cmp_add = xml:Init3tButton("cmp_add", self)
@@ -339,6 +360,14 @@ local function models_of(key)
     return out
 end
 
+-- whether a row of the left list stands for a model
+local function holds(key, e)
+    for _, x in ipairs(models_of(key)) do
+        if x.sec == e.sec then return true end
+    end
+    return false
+end
+
 -- whether something listed under a row of the left list is new
 local function fresh_in(key)
     for _, e in ipairs(models_of(key)) do
@@ -380,6 +409,9 @@ function ArsenalPDA:Reset()
             same = false
         end
     end
+    -- a model found by name is in a category of its own, seldom the one it was looked for from
+    if self:Settle() then same = false end
+    self:StopFinding()
     local kept = { cat = view.cat_scroll, wpn = view.wpn_scroll, detail = view.detail_scroll, sec = self.sec,
         reveal = not same }
     self:CloseDrops()
@@ -475,6 +507,7 @@ end
 -- so it makes no table.
 function ArsenalPDA:Update()
     CUIScriptWnd.Update(self)
+    if self.search then self:ReadFind() end
     if self.restore then self:Restore() end
     -- the entry made anew after a click in it (OnTrack, OnSearch: never during the click, which
     -- would free the button being clicked), and scrolled back where it was a frame later, once
@@ -547,6 +580,168 @@ function ArsenalPDA:OnKeyboard(dik, action)
         end
     end
     return res
+end
+
+---------------------------------------------------------------------------------------------
+-- Finding a model by name, in the flat window: while the box holds FIND_MIN letters or digits,
+-- the model list shows every model the player knows of whose name has all the words typed,
+-- wherever it is in the catalog. The engine tells of no change in the box, so Update reads it.
+---------------------------------------------------------------------------------------------
+
+-- A name or the words typed as they are compared: small letters, in Latin or Russian (the game's
+-- text is windows-1251, which Lua's own lower leaves as it is), with a Russian yo as ye, as it is
+-- mostly typed, and without spaces, dashes, dots or quotes, so that "ak74" finds an AK-74
+local FOLD = {}
+for b = 0, 255 do
+    local to = ""
+    if (b >= 48 and b <= 57) or (b >= 97 and b <= 122) or b >= 224 then
+        to = string.char(b)
+    elseif (b >= 65 and b <= 90) or (b >= 192 and b <= 223) then
+        to = string.char(b + 32)
+    elseif b == 168 or b == 184 then
+        to = string.char(229)
+    end
+    FOLD[string.char(b)] = to
+end
+
+local function fold(s)
+    return (s:gsub(".", FOLD))
+end
+
+-- the words typed, folded, and how many letters and digits they have
+local function words_of(text)
+    local out, n = {}, 0
+    for w in text:gmatch("%S+") do
+        w = fold(w)
+        if w ~= "" then
+            out[#out + 1] = w
+            n = n + #w
+        end
+    end
+    return out, n
+end
+
+-- each model's name folded, once
+local folded_names = {}
+local function folded_name(e)
+    local s = folded_names[e.name]
+    if not s then
+        s = fold(e.name)
+        folded_names[e.name] = s
+    end
+    return s
+end
+
+-- the models whose name has every word: those it starts with the first of come first, then
+-- by name
+local function find_models(words)
+    local out, starts = {}, {}
+    for _, c in ipairs(arsenal_data.CATEGORIES) do
+        for _, e in ipairs(arsenal_data.list(c)) do
+            local name, all = folded_name(e), true
+            for _, w in ipairs(words) do
+                all = all and name:find(w, 1, true) ~= nil
+            end
+            if all then
+                out[#out + 1] = e
+                starts[e] = name:sub(1, #words[1]) == words[1]
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if starts[a] ~= starts[b] then return starts[a] end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.sec < b.sec
+    end)
+    return out
+end
+
+-- the box read, each frame (no table made): the list follows once the typing rests
+function ArsenalPDA:ReadFind()
+    local s = self.search:GetText() or ""
+    if s ~= self.search_text then
+        self.search_text = s
+        self.search_at = time_global() + FIND_WAIT
+        self.search_hint:Show(s == "")
+        self.search_clear:Show(s ~= "")
+    end
+    if self.search_at and time_global() >= self.search_at then
+        self.search_at = nil
+        self:Find(s)
+    end
+end
+
+-- Enter, or a click out of the box: no waiting
+function ArsenalPDA:OnFindNow()
+    if self.search_at then self.search_at = 0 end
+end
+
+-- the list for the words typed; with too few of them, the row on the left again, with the model
+-- shown last still open, in its own category if need be
+function ArsenalPDA:Find(text)
+    local words, n = words_of(text)
+    if n >= FIND_MIN then
+        self.find = words
+        self:FillWeapons()
+    elseif self.find then
+        self.find = nil
+        local e = self.sec and arsenal_data.get(self.sec)
+        if e then
+            self:Settle()
+            view.show = self:ShowFor(e)
+            self:FillShowBox()
+            self:FillCategories()
+        end
+        self:FillWeapons()
+    end
+end
+
+-- the box emptied, and nothing looked for
+function ArsenalPDA:StopFinding()
+    self.find, self.search_at = nil, nil
+    if not self.search then return end
+    self.search:SetText("")
+    self.search:CaptureFocus(false)
+    self.search_text = ""
+    self.search_hint:Show(true)
+    self.search_clear:Show(false)
+end
+
+-- the button beside the box: emptied, and typed in again
+function ArsenalPDA:OnFindClear()
+    self.search:SetText("")
+    self.search:CaptureFocus(true)
+end
+
+-- the PDA's button: the flat window over it, on its box. At the next update, as the MCM key opens
+-- it: the PDA is still at this click
+function ArsenalPDA:OnFindOpen()
+    CreateTimeEvent("ui_arsenal", "find", 0, function()
+        open_flat(true)
+        return true
+    end)
+end
+
+-- the left list's row for the model shown: the one chosen while it stands for it, else its
+-- category; returns whether it moved
+function ArsenalPDA:Settle()
+    local e = self.sec and arsenal_data.get(self.sec)
+    if not e or holds(self.cat, e) then return false end
+    last_key[by_faction] = self.cat
+    by_faction = false
+    self.cat = e.cat
+    return true
+end
+
+-- nothing by that name, in the entry's place
+function ArsenalPDA:ShowNoneFound()
+    self:ShowEntry(nil)
+    local entry = self.xml:InitStatic("entry", nil)
+    local t = self.xml:InitTextWnd("entry_line", entry)
+    t:SetText(game.translate_string("st_arsenal_find_none"))
+    t:AdjustHeightToText()
+    entry:SetWndSize(vector2():set(entry:GetWidth(), t:GetHeight() + GAP))
+    self.detail:AddWindow(entry, true)
 end
 
 -- the tracked guns' row's count: "2/3"
@@ -652,6 +847,7 @@ end
 function ArsenalPDA:OnCategory()
     local item = self.cat_list:GetSelectedItem()
     if item and not item.heading and item.key ~= self.cat then
+        self:StopFinding()
         self.cat = item.key
         self.sec = nil
         view.cat, view.sec = self.cat, nil
@@ -662,6 +858,12 @@ end
 -- a click on a group's heading folds the group or opens it; the model list stays as it is
 function ArsenalPDA:OnCategoryClicked()
     local item = self.cat_list:GetSelectedItem()
+    -- the row the search was made from: back to it
+    if self.find and item and not item.heading then
+        self:StopFinding()
+        self:FillWeapons()
+        return
+    end
     -- the tracked guns' row, with one of them open: back to all of them
     if item and item.key == TRACKED and self.sec then
         self.sec = nil
@@ -677,6 +879,7 @@ end
 
 -- the toggle: categories or factions, each view back on the row chosen last in it
 function ArsenalPDA:OnByFaction()
+    self:StopFinding()
     last_key[by_faction] = self.cat
     by_faction = self.by_faction_check:GetCheck() == true
     self.cat = last_key[by_faction]
@@ -952,17 +1155,18 @@ end
 -- the models of the chosen category or faction the player knows of (with the jailbreak, all), as
 -- the Show box picks and in the Sort box's order; a model is found once any of its variants is;
 -- each row has its icon, a new one glows until it is clicked. The guns tracked are three at most:
--- all of them show, by name, without the boxes
+-- all of them show, by name, without the boxes; so do the models found by name (find_models)
 function ArsenalPDA:FillWeapons()
     self.wpn_list:RemoveAll()
     self.wpn_rows = {}
-    local tracked = self.cat == TRACKED
+    local find = self.find
+    local tracked = self.cat == TRACKED or find ~= nil
     for _, w in ipairs({ self.show_box, self.sort_box, self.sort_dir }) do w:Show(not tracked) end
     if tracked then self.sort_key = "kind" else self:FillSortBox() end
     local show = view.show
     if show == "new" and not immersive() then show = "all" end
     local list = {}
-    for _, e in ipairs(models_of(self.cat)) do
+    for _, e in ipairs(find and find_models(find) or models_of(self.cat)) do
         if listed(e) then
             local found = arsenal_collection.entry_found(e) ~= nil
             if tracked or passes(show, found, is_new(e)) then list[#list + 1] = e end
@@ -988,11 +1192,13 @@ function ArsenalPDA:FillWeapons()
         -- filled anew, the list is at its top: a row kept below what it shows comes into view, as
         -- on another app's model (Restore, at the next update; an open sets its own scrolling)
         if (keep + 1) * MODEL_ROW_H > self.wpn_list:GetHeight() then self.restore = { reveal = true } end
-    elseif tracked then
+    elseif tracked and not find then
         self:ShowTracked()
     elseif first then
         self.wpn_list:SetSelectedIndex(0)
         self:ShowEntry(first)
+    elseif find then
+        self:ShowNoneFound()
     else
         self:ShowEntry(nil)
     end
@@ -1008,6 +1214,9 @@ end
 -- a click on a model, the one shown already too: it is read, like an opened letter. A model
 -- the list shows first by itself stays new until it is clicked.
 function ArsenalPDA:OnWeaponClicked()
+    -- done typing: a click in a list leaves the box its keys, and Escape would empty it before it
+    -- closed the window
+    if self.search then self.search:CaptureFocus(false) end
     local item = self.wpn_list:GetSelectedItem()
     local e = item and arsenal_data.get(item.key)
     if not (e and arsenal_intel and is_new(e)) then return end
@@ -2316,13 +2525,14 @@ function show_next(sec)
 end
 
 -- the page in a window of its own (arsenal_mcm's key), when the player is up and about;
--- returns the window
-function open_flat()
+-- returns the window. `find`: on the box a name is typed in
+function open_flat(find)
     if not (db.actor and db.actor:alive()) then return nil end
     FLAT = FLAT or ArsenalPDA(true)
     if not FLAT:IsShown() then
         FLAT:Reset()
         FLAT:ShowDialog(true)
     end
+    if find then FLAT.search:CaptureFocus(true) end
     return FLAT
 end
