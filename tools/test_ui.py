@@ -57,6 +57,9 @@ end
 function W:InitTexture(t) self.tex = t end
 function W:SetTextureRect(r) self.rect = r end
 function W:SetStretchTexture(b) end
+-- an edit box: what is typed in it is its text; the keys go to it while it is captured
+function W:GetText() return self.text or "" end
+function W:CaptureFocus(b) self.captured = b end
 function W:SetTextureColor(c) self.tcolor = c end
 function W:Show(b) self.shown = b end
 function W:IsShown() return self.shown ~= false end
@@ -104,7 +107,7 @@ CScriptXmlInit = function()
     end end
     x.InitTextWnd, x.InitStatic, x.InitCheck = init(), init(), init()
     x.Init3tButton, x.InitListBox, x.InitScrollView = init(), init(), init()
-    x.InitFrame = init()
+    x.InitFrame, x.InitEditBox = init(), init()
     return x
 end
 
@@ -171,7 +174,9 @@ ini_sys = {
 function vector2() return { set = function(self, x, y) self.x, self.y = x, y; return self end } end
 function Frect() return { set = function(self, a, b, c, d) self.r = { a, b, c, d }; return self end } end
 function GetARGB(a, r, g, b) return string.format("%d,%d,%d,%d", a, r, g, b) end
-ui_events = { BUTTON_CLICKED = 1, LIST_ITEM_SELECT = 2, LIST_ITEM_CLICKED = 3, WINDOW_KEY_PRESSED = 6 }
+ui_events = { BUTTON_CLICKED = 1, LIST_ITEM_SELECT = 2, LIST_ITEM_CLICKED = 3, WINDOW_KEY_PRESSED = 6, EDIT_TEXT_COMMIT = 71 }
+EVENTS = {}
+function CreateTimeEvent(a, b, delay, fn) EVENTS[#EVENTS + 1] = fn end
 TIME = 0
 function time_global() return TIME end
 -- the mod's own found lines come from its table (STRINGS), so the page reads as the game shows it
@@ -655,7 +660,7 @@ MUTANTS = {
     "no_factions": ('        add(FACTION .. f, game.translate_string("st_faction_" .. f), models_of(FACTION .. f))\n', ""),
     "faction_by_name": ("        if a.cat ~= b.cat then return (order[a.cat] or 99) < (order[b.cat] or 99) end\n", ""),
     "faction_unsorted": ("    table.sort(out, function(a, b)\n        if a.cat ~= b.cat", "    local _ = (function(a, b)\n        if a.cat ~= b.cat"),
-    "faction_list": ("    for _, e in ipairs(models_of(self.cat)) do", "    for _, e in ipairs(arsenal_data.list(self.cat)) do"),
+    "faction_list": ("find_models(find) or models_of(self.cat)) do", "find_models(find) or arsenal_data.list(self.cat)) do"),
     "read_this_row_only": ("    for key, row in pairs(self.cat_rows or {}) do\n        if row.glow and not fresh_in(key) then",
                            "    for key, row in pairs({ [self.cat] = self.cat_rows[self.cat] }) do\n        if row.glow and not fresh_in(key) then"),
     "row_bright": ('    if new then return "bright" end\n', ""),
@@ -717,7 +722,7 @@ MUTANTS = {
     "sources_no_files": ("            for _, f in ipairs(src.files) do\n", "            for _, f in ipairs({}) do\n"),
     "show_next_ignored": ("            self.cat, self.sec = e.cat, e.sec\n", ""),
     "show_next_sticky": ("        next_sec = nil\n        if e and listed(e) then", "        if e and listed(e) then"),
-    "show_next_filtered": ("            view.show = self:ShowFor(e)\n", ""),
+    "show_next_filtered": ("            view.show = self:ShowFor(e)\n            same = false\n", "            same = false\n"),
     "show_next_filter_reset": ('and show or "all"\nend', 'and "all" or "all"\nend'),
     # 1.8: groups that fold, the Show and Sort boxes, icons in the rows, the page opened where it was left
     "group_flat": ("    return arsenal_data.GROUPS or {", "    return nil or {"),
@@ -835,7 +840,7 @@ MUTANTS = {
     # the tracked guns' page
     "trk_no_row": ("        present[TRACKED] = true\n", ""),
     "trk_count_stale": ("        if row then row.count:SetText(self:TrackedCount()) end\n", ""),
-    "trk_first_shown": ("    elseif tracked then\n        self:ShowTracked()\n", ""),
+    "trk_first_shown": ("    elseif tracked and not find then\n        self:ShowTracked()\n", ""),
     "trk_filtered": ("            if tracked or passes(", "            if passes("),
     "trk_boxes_stay": ("do w:Show(not tracked) end", "do w:Show(true) end"),
     "trk_reversed": ("view.reverse and not tracked,", "view.reverse,"),
@@ -850,6 +855,39 @@ MUTANTS = {
     "trk_gone_stays": ("        if self.cat == TRACKED then\n", "        if false then\n"),
     "trk_scroll_kept": ("            if self.sec ~= was then self.spot_scroll = nil end\n", ""),
     "trk_names_overlap": ("        y = y + math.max(panel:GetHeight(), name:GetHeight() + PART_TEXT_DY) + 4\n        self:SpotLines", "        self:SpotLines"),
+    # finding a model by name
+    "find_in_pda": ("    if self.flat then\n        self.search = ", "    if true then\n        self.search = "),
+    "find_no_open": ('        self:AddCallback("search_open", ui_events.BUTTON_CLICKED, self.OnFindOpen, self)\n', ""),
+    "find_open_now": ('    CreateTimeEvent("ui_arsenal", "find", 0, function()\n        open_flat(true)\n        return true\n    end)\n', "    open_flat(true)\n"),
+    "find_open_repeats": ("        open_flat(true)\n        return true\n", "        open_flat(true)\n        return false\n"),
+    "find_open_unfocused": ("    if find then FLAT.search:CaptureFocus(true) end\n", ""),
+    "find_always_focused": ("    if find then FLAT.search:CaptureFocus(true) end\n", "    FLAT.search:CaptureFocus(true)\n"),
+    "find_unread": ("    if self.search then self:ReadFind() end\n", ""),
+    "find_every_key": ("time_global() + FIND_WAIT", "time_global()"),
+    "find_enter_waits": ("    if self.search_at then self.search_at = 0 end\n", ""),
+    "find_one_letter": ("    if n >= FIND_MIN then", "    if n >= 1 then"),
+    "find_hint_stays": ('        self.search_hint:Show(s == "")\n', ""),
+    "find_case": ("(b >= 65 and b <= 90) or (b >= 192 and b <= 223)", "(b >= 192 and b <= 223)"),
+    "find_russian_case": ("(b >= 65 and b <= 90) or (b >= 192 and b <= 223)", "(b >= 65 and b <= 90)"),
+    "find_yo": ("    elseif b == 168 or b == 184 then\n", "    elseif false then\n"),
+    "find_dashes": ('    local to = ""\n    if (b', '    local to = string.char(b)\n    if (b'),
+    "find_any_word": ("                all = all and name:find(w, 1, true) ~= nil", "                all = name:find(w, 1, true) ~= nil"),
+    "find_unlisted": ("        if listed(e) then\n            local found", "        if true then\n            local found"),
+    "find_no_order": ("        if starts[a] ~= starts[b] then return starts[a] end\n", ""),
+    "find_filtered": ("    local tracked = self.cat == TRACKED or find ~= nil", "    local tracked = self.cat == TRACKED"),
+    "find_none_silent": ("    elseif find then\n        self:ShowNoneFound()\n", ""),
+    "find_none_tracked": ("    elseif tracked and not find then", "    elseif tracked then"),
+    "find_end_first": ("            self:Settle()\n            view.show", "            view.show"),
+    "find_end_hidden": ("            view.show = self:ShowFor(e)\n            self:FillShowBox()\n", ""),
+    "find_end_row_stale": ("            self:FillShowBox()\n            self:FillCategories()\n", "            self:FillShowBox()\n"),
+    "find_cat_kept": ("        self:StopFinding()\n        self.cat = item.key", "        self.cat = item.key"),
+    "find_same_cat_deaf": ("    if self.find and item and not item.heading then", "    if false then"),
+    "find_toggle_kept": ("function ArsenalPDA:OnByFaction()\n    self:StopFinding()\n", "function ArsenalPDA:OnByFaction()\n"),
+    "find_reopen_lost": ("    if self:Settle() then same = false end\n", ""),
+    "find_reopen_kept": ("same = false end\n    self:StopFinding()\n", "same = false end\n"),
+    "find_pick_typing": ("    if self.search then self.search:CaptureFocus(false) end\n", ""),
+    "find_over_typing": ('    self.search:CaptureFocus(false)\n    self.search_text = ""\n', '    self.search_text = ""\n'),
+    "find_clear_unfocused": ("    self.search:CaptureFocus(true)\nend", "end"),
     # the clamp by GetMaxScrollPos scroll_to had: a stale read holds the entry short of where it was
     "scroll_trusts_max": ("    ctrl:SetScrollPos(math.max(0, pos))\n",
                           "    ctrl:SetScrollPos(math.max(0, math.min(pos, tonumber(ctrl:GetMaxScrollPos()) or pos)))\n"),
@@ -1642,11 +1680,18 @@ arsenal_intel = {
     check(not low and not out, "the page stops above the footer's rule at %d, the footer under it and inside the "
           "content box: %s %s" % (rule, low, out))
     # Compare's row over the entry, level with the toggles over the lists; the entry level with the lists
-    a, st, d, lst = sz["cmp_add"], sz["cmp_status"], sz["detail"], sz["wpn_list"]
+    a, st, d, lst = sz["cmp_add"], sz["cmp_status"], sz["detail"], sz["cat_list"]
     check(d[1] == lst[1] and d[1] + d[3] == lst[1] + lst[3] and a[1] + a[3] <= d[1] and st[1] + st[3] <= d[1]
           and a[1] + a[3] / 2 == sz["by_faction_lbl"][1] + sz["by_faction_lbl"][3] / 2
           and a[0] >= sz["rule_wpn"][0] + 4 and a[0] + a[2] <= st[0] and st[0] + st[2] <= 792,
-          "Compare and its line over the entry, level with the toggles; the entry level with the lists")
+          "Compare and its line over the entry, level with the toggles; the entry level with the left list")
+    # finding by name: the box and the button that empties it, or the PDA's button, over the model
+    # list and as wide, from the left list's top; the hint inside the box
+    w, box, x, op, h = sz["wpn_list"], sz["search_box"], sz["search_clear"], sz["search_open"], sz["search_hint"]
+    check(op[:3] == [w[0], lst[1], w[2]] and box[:2] == op[:2] and x[1] == box[1] and x[0] + x[2] == w[0] + w[2]
+          and box[0] + box[2] <= x[0] and max(k[1] + k[3] for k in (box, x, op)) <= w[1] and w[1] + w[3] == d[1] + d[3]
+          and box[0] < h[0] and h[0] + h[2] < box[0] + box[2] and box[1] < h[1] and h[1] + h[3] < box[1] + box[3],
+          "the box to find a name in over the model list, as wide, its hint inside it")
     # the Show and Sort boxes and the direction button over the model list, left to right, level
     # with "By faction", clear of the rules and of the list
     sb, so, sd = sz["show_box"], sz["sort_box"], sz["sort_dir"]
@@ -2466,6 +2511,146 @@ end
     check(ui.cat_list["items"][1].key == "t:", "by faction, the tracked guns' row is first too")
     ui.by_faction_check.checked = False
     ui.cb.by_faction()
+
+    # Finding a model by name. In the PDA a button that opens the flat window on its box; there,
+    # every listed model whose name has the words typed, from any category, once the typing rests
+    ui = m.get_ui()
+    check(ui.search is None and ui.search_open is not None, "no box in the PDA, a button instead")
+    lua.execute("EVENTS = {}")
+    if m.flat_window():
+        m.flat_window().Close(m.flat_window())
+    err = click(ui, "search_open")
+    waited = m.flat_window() is None
+    done = [f() for f in g.EVENTS.values()]
+    fl = m.flat_window()
+    check(err is None and waited and done == [True] and fl is not None and fl.search.captured is True,
+          "it opens the flat window at the next update, once, on the box: %s %s %s" % (err, waited, done))
+    if fl is None:
+        fl = m.open_flat()
+    check(fl.search_open is None and fl.search_hint.shown is not False and fl.search_clear.shown is False,
+          "an empty box shows its hint, and no button to empty it")
+    names = lambda u: [r.name.text for r in u.wpn_list["items"].values()]
+
+    def typed(u, s, rest=True):
+        """`s` in the box as the engine holds it, the page updated, and again once it rested"""
+        u.search.text = s.encode("cp1251")
+        u.Update(u)
+        if rest:
+            g.TIME += 200
+            u.Update(u)
+
+    long = "AK-74 Tactical Modernized Carbine of the Northern Expedition Special Forces Unit"
+    pick(fl, "pistols")
+    show_only(fl, "found")
+    before = names(fl)
+    g.TIME = 5000
+    typed(fl, "ak7", rest=False)
+    early = names(fl)
+    g.TIME += 100
+    typed(fl, "ak74", rest=False)
+    g.TIME += 150
+    fl.Update(fl)
+    still = names(fl)
+    g.TIME += 50
+    fl.Update(fl)
+    check(before == early == still == ["Fort-17"] and names(fl) == [long] and fl.sec == "wpn_ak74",
+          "ak74 finds the AK-74, in another category and not found yet, once the typing rests: %s %s %s"
+          % (early, still, names(fl)))
+    check(not fl.show_box.shown and not fl.sort_box.shown and fl.search_hint.shown is False and fl.search_clear.shown is True,
+          "without the Show and Sort boxes; the hint gives way to the button that empties the box")
+    got = {}
+    for s in ("carbine AK", "17 fort", "17 zzz", "zzz 17", "5.45", "%a", "k", "f"):
+        typed(fl, s)
+        got[s] = names(fl)
+    check(got["carbine AK"] == [long] and got["17 fort"] == ["Fort-17"] and got["17 zzz"] == got["zzz 17"] == [] and got["5.45"] == ["5.45x39 FMJ"],
+          "the words in any order, all of them: %s" % got)
+    check(got["%a"] == got["k"] == got["f"] == ["5.45x39 FMJ"] and fl.cat == "ammo",
+          "one letter is no search: the model shown stays, in its own category: %s" % got)
+    typed(fl, "fo")
+    typed(fl, "xyz")
+    b = [c.text for c in shown(fl).children.values() if c.text]
+    check(names(fl) == [] and b == [S["st_arsenal_find_none"]] and fl.sec is None, "a name nothing has: a line says so: %s" % b)
+    # the names that start with it come first; the game's text is windows-1251
+    lua.execute("""
+        RU = arsenal_data.list("melee")
+        KNIFE = RU[1]
+        local function add(name, sec)
+            RU[#RU + 1] = { name = name, sec = sec, cat = "melee", variants = { { sec = sec, name = name } } }
+        end
+        add("Bayonet fort", "wpn_b"); add("\\210\\184\\230 \\213\\194", "wpn_ru")
+    """)
+    typed(fl, "fort")
+    check(names(fl) == ["Fort-17", "Bayonet fort"], "a name that starts with it comes first: %s" % names(fl))
+    ru = {s: (typed(fl, s), [r.key for r in fl.wpn_list["items"].values()] == ["wpn_ru"])[1] for s in ("ТЁЖ", "теж", "тёж хв")}
+    check(all(ru.values()), "Russian in either case, with a yo or without: %s" % ru)
+    lua.execute("for i = #RU, 2, -1 do table.remove(RU, i) end")
+    # one the player does not know of
+    lua.execute("""INTEL_WAS = arsenal_intel
+        arsenal_intel = setmetatable({ listed = function(e) return e.sec ~= "wpn_ak74" end, jailbroken = function() return false end,
+            is_new = function() return false end, studied = function() return true end, facts = function() return {} end,
+            count_new = function() return 0 end }, { __index = INTEL_WAS })""")
+    typed(fl, "ak 74")
+    check(names(fl) == [], "one the player does not know of is not named: %s" % names(fl))
+    lua.execute("arsenal_intel = INTEL_WAS")
+    # Enter: at once; and the box emptied: the model shown stays, in its own category
+    typed(fl, "carbine", rest=False)
+    fl.cb.search_box()
+    fl.Update(fl)
+    check(names(fl) == [long], "Enter looks at once: %s" % names(fl))
+    fl.search.captured = False
+    fl.cb.search_clear()
+    fl.Update(fl)
+    g.TIME += 200
+    fl.Update(fl)
+    row = fl.cat_list["items"][fl.cat_list.sel + 1]
+    check(fl.search.text == "" and fl.search.captured is True and fl.sec == "wpn_ak74" and fl.cat == "rifles"
+          and row.key == "rifles" and names(fl) == [long] and fl.show_box.shown and fl.search_clear.shown is False,
+          "emptied by its button, still typed in: the model shown stays open in its category: %s %s %s" % (fl.sec, fl.cat, row.key))
+    # a click on a model found: the keys are the window's again, so Escape closes it
+    typed(fl, "fort")
+    fl.search.captured = True
+    fl.wpn_list.sel = 0
+    fl.clk.wpn_list()
+    check(fl.search.captured is False and names(fl) == ["Fort-17"], "a model found clicked: typing is over, the results stay")
+    fl.search.captured = True
+    # a click on the left: the search is over, as the row is chosen. On the row it was made from too, and on the toggle
+    typed(fl, "fort")
+    fl.cat_list.sel = fl.cat_index["melee"]
+    fl.cb.cat_list()
+    check(fl.search.captured is False, "and the typing with it")
+    check(fl.search.text == "" and fl.cat == "melee" and names(fl) == ["Knife"], "a category clicked: its list, the box empty: %s" % names(fl))
+    fl.Update(fl)
+    typed(fl, "fort")
+    pick(fl, "melee")
+    check(fl.search.text == "" and names(fl) == ["Knife"] and fl.sec == "wpn_knife", "the one it was made from too: %s" % names(fl))
+    typed(fl, "fort")
+    fl.by_faction_check.checked = True
+    fl.cb.by_faction()
+    check(fl.search.text == "" and fl.cat[:2] == "f:" and len(names(fl)) > 1, "the toggle too: %s %s" % (fl.cat, names(fl)))
+    fl.by_faction_check.checked = False
+    fl.cb.by_faction()
+    # from the tracked guns' row: the results, and tracking a found gun keeps them
+    trk.on = lua.table_from({"wpn_pm": True})
+    pick(fl, "t:")
+    typed(fl, "fort")
+    err = click(fl, "spot_track")
+    fl.Update(fl)
+    check(err is None and names(fl) == ["Fort-17"] and fl.sec == "wpn_fort" and trk.on.wpn_fort is True,
+          "a found gun tracked: the results stay: %s %s %s" % (err, names(fl), fl.sec))
+    typed(fl, "zzz")
+    check([c.text for c in shown(fl).children.values() if c.text] == [S["st_arsenal_find_none"]], "nothing found there either")
+    # closed on a found model and opened again: that model, in its category, the box empty
+    pick(fl, "pistols")
+    typed(fl, "carbine")
+    fl.Close(fl)
+    fl = m.open_flat()
+    check(fl.sec == "wpn_ak74" and fl.cat == "rifles" and fl.search.text == "" and names(fl) == [long] and fl.show_box.shown,
+          "opened again on the model found, in its category: %s %s" % (fl.sec, fl.cat))
+    fl.search.captured = False
+    fl.Close(fl)
+    fl = m.open_flat()
+    check(fl.search.captured is False, "the MCM key opens it without typing in the box")
+    fl.Close(fl)
     lua.execute("arsenal_tracking, TRK = nil, nil")
     print("\n%d failed" % len(fails))
     return 1 if fails else 0

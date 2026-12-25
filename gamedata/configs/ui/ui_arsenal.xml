@@ -81,7 +81,25 @@
 	<sort_dir_arrow x="5" y="5" width="15" height="16" stretch="1">
 		<texture>ui_scroll_btn_up</texture>
 	</sort_dir_arrow>
-	<wpn_list x="170" y="174" width="250" height="504" item_height="30" can_select="1" always_show_scroll="0">
+	<!-- under them, finding a model by its name. The flat window has the box, its hint while it is
+	     empty and the button that empties it; in the PDA, where a key typed can close the PDA, the
+	     button in the box's place opens the flat window on the box -->
+	<search_box x="170" y="174" width="222" height="25" max_symb_count="40">
+		<text x="6" font="letterica16" r="200" g="200" b="200" vert_align="c"/>
+		<texture>ui_inGame2_edit_box_1</texture>
+	</search_box>
+	<search_hint x="178" y="176" width="206" height="20">
+		<text font="letterica16" r="140" g="140" b="140" align="l" vert_align="c">st_arsenal_find</text>
+	</search_hint>
+	<search_clear x="394" y="174" width="26" height="25" stretch="1" check_mode="0">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c">x</text>
+	</search_clear>
+	<search_open x="170" y="174" width="250" height="25" stretch="1" check_mode="0">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c">st_arsenal_find</text>
+	</search_open>
+	<wpn_list x="170" y="202" width="250" height="476" item_height="30" can_select="1" always_show_scroll="0">
 		<font font="letterica16" r="200" g="200" b="200"/>
 	</wpn_list>
 	<rule_wpn x="424" y="146" width="1" height="532" stretch="1">
