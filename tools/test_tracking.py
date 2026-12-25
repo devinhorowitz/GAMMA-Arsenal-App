@@ -54,14 +54,18 @@ MODELS = {}
 local function gun(sec, name, cat, members)
     MODELS[sec] = { sec = sec, name = name, cat = cat, variants = { { sec = sec, members = members or { sec } } } }
 end
-gun("wpn_ak74", "AK-74", "rifles", { "wpn_ak74", "wpn_ak74_1p29" })
+gun("wpn_ak74", "AK-74", "rifles")
+-- a gun with a scope on is a section of its own that the catalog leaves out: it names its gun
+PARENTS = { wpn_ak74_1p29 = "wpn_ak74", wpn_ak74 = "wpn_ak74", wpn_other_1p29 = "wpn_other" }
+ini_sys = { r_string_ex = function(self, sec, key) return key == "parent_section" and PARENTS[sec] or nil end }
 gun("wpn_pm", "PM", "pistols")
 gun("wpn_toz34", "TOZ-34", "shotguns")
 gun("wpn_vintorez", "VSS", "snipers")
 gun("wpn_rpg7", "RPG-7", "launchers")
 gun("wpn_knife", "Knife", "melee")
 gun("ammo_9x19_fmj", "9x19", "ammo")
-arsenal_data = { FACTIONS = { "stalker", "dolg", "bandit", "freedom" }, get = function(k) return MODELS[k] end }
+arsenal_data = { FACTIONS = { "stalker", "dolg", "bandit", "freedom" }, get = function(k) return MODELS[k] end,
+    entry_for = function(k) return MOVED and MODELS[MOVED[k]] end }
 LISTED = {}
 arsenal_intel = { listed = function(e) return LISTED[e.sec] ~= false end }
 NEWS = {}
@@ -124,6 +128,7 @@ function world()
     item(23, "wpn_ak74", 12); item(24, "wpn_ak74", 13); item(25, "wpn_ak74", 0); item(26, "wpn_ak74", 14)
     item(27, "wpn_pm", 15)
     item(28, "wpn_ak74", 65535)
+    item(30, "wpn_other_1p29", 15)
     -- one object whose engine call fails: the pass goes on
     OBJS[29] = { id = 29, parent_id = 10, section_name = function() error("bad object") end }
 end
@@ -131,6 +136,11 @@ world()
 """
 
 MUTANTS = {
+    "scoped_missed": ('        k = want[ini_sys:r_string_ex(sec, "parent_section") or ""] or false', "        k = false"),
+    "count_orphans": ("        if trackable(arsenal_data.get(k)) then n = n + 1 end", "        n = n + 1"),
+    "regroup_never": ('    RegisterScriptCallback("actor_on_first_update", actor_on_first_update)\n', ""),
+    "regroup_drops": ("        local nk = e and e.sec or k\n", "        local nk = e and e.sec or \"\"\n"),
+    "regroup_spots": ("        spots[nk] = spots[nk] or st.spots[k]\n", ""),
     "max": ('    if count() >= MAX then return false, "full" end\n', ""),
     "untrack_keeps_spots": ("        st.tracked[e.sec], st.spots[e.sec] = nil, nil", "        st.tracked[e.sec] = nil"),
     "trackable_any": ("    return e ~= nil and GUNS[e.cat] == true and arsenal_intel",
@@ -138,7 +148,7 @@ MUTANTS = {
     "trackable_unlisted": (" and arsenal_intel ~= nil and arsenal_intel.listed(e) == true\n", "\n"),
     "dead_carrier": ("IsStalker(nil, p:clsid()) and p:alive() and p.group_id ~= NOBODY", "IsStalker(nil, p:clsid()) and p.group_id ~= NOBODY"),
     "squadless": ("p:alive() and p.group_id ~= NOBODY and is_faction", "p:alive() and is_faction"),
-    "actor": ("pid == NOBODY or pid == 0 or seen", "pid == NOBODY or seen"),
+    "actor": ("pid == NOBODY or pid == 0 then return end", "pid == NOBODY then return end"),
     "twice": (' or seen[k .. ":" .. pid] then return end', " then return end"),
     "non_faction": (" and is_faction(p:community())) then", ") then"),
     "arrived_heading": ("        to = to ~= at and to or nil })", "        to = to })"),
@@ -177,7 +187,7 @@ MUTANTS = {
     "kit_plain_message": ('    earn("st_arsenal_search_earned_kit")', "    earn()"),
     "kit_unregistered": ('    RegisterScriptCallback("actor_on_info_callback", actor_on_info_callback)\n', ""),
     "kit_unguarded": ("    local ok, err = pcall(on_info, info)", "    local ok, err = true, on_info(info)"),
-    "kit_silent": ("    if not ok then printf(", "    if false then printf("),
+    "kit_silent": ('    if not ok then printf("! Arsenal tracking: an info', '    if false then printf("! Arsenal tracking: an info'),
     "told_untracked": ("    if w and st.tracked[w.k] then", "    if w then"),
     "pcall_per_object": ("    pcall(one, se)", "    one(se)"),
     "month_math": ("math.floor((153 * mm + 2) / 5)", "(mm * 31)"),
@@ -221,6 +231,37 @@ def main():
         m.reset()
         lua.execute("NEWS = {}; PREC = 2; NOW = { 2012, 6, 10, 12, 0 }; LISTED = {}; world()")
 
+    # tracked guns whose mod is gone, whose model goes by another section now, or that only the
+    # jailbreak listed
+    fresh()
+    run(lambda: m.on_game_start())
+    first_update = lambda: g.CB["actor_on_first_update"] and run(lambda: g.CB["actor_on_first_update"]())
+    for k in ("wpn_ak74", "wpn_pm", "wpn_toz34"):
+        m.set_tracked(M(k), True)
+    m.on_pda(lua.table_from({"faction": "dolg", "rank": "veteran", "lvl": "l02_garbage"}))
+    lua.execute("GONE = MODELS.wpn_pm; MODELS.wpn_pm = nil")
+    first_update()
+    n = m.count()
+    ok = run(lambda: m.set_tracked(M("wpn_vintorez"), True))
+    lua.execute("MODELS.wpn_pm = GONE")
+    check(n == 2 and ok is True and m.tracked(M("wpn_pm")),
+          "a tracked gun whose mod is gone takes no place, and is tracked again with its mod back: %s %s" % (n, ok))
+    m.set_tracked(M("wpn_vintorez"), False)
+    lua.execute("""
+        OLD = MODELS.wpn_ak74
+        MODELS.wpn_ak74 = nil
+        MODELS.wpn_ak74_new = { sec = "wpn_ak74_new", name = "AK-74", cat = "rifles", variants = OLD.variants }
+        MOVED = { wpn_ak74 = "wpn_ak74_new" }""")
+    first_update()
+    check(m.tracked(M("wpn_ak74_new")) and len(m.spots(M("wpn_ak74_new"))) == 1 and m.count() == 3,
+          "a model that goes by another section now: still tracked, its sightings with it, in one place: %s %s"
+          % (m.tracked(M("wpn_ak74_new")), m.count()))
+    lua.execute("MODELS.wpn_ak74_new, MODELS.wpn_ak74, MOVED = nil, OLD, nil")
+    fresh()
+    m.set_tracked(M("wpn_rpg7"), True)
+    lua.execute("LISTED.wpn_rpg7 = false")
+    check(m.count() == 0, "one the player no longer knows of (tracked with the jailbreak on) takes no place")
+
     # what can be tracked, and how many
     fresh()
     check(m.trackable(M("wpn_ak74")) and m.trackable(M("wpn_pm")) and not m.trackable(M("wpn_knife"))
@@ -247,7 +288,7 @@ def main():
     all_ = run(lambda: m.carriers())
     ak = all_["wpn_ak74"] if not isinstance(all_, str) else None
     ids = sorted(c.id for c in ak.values()) if ak else all_
-    check(ids == [10, 11], "the AK-74's carriers: the Duty fighter (with a 1P29 variant) and the bandit, once though he "
+    check(ids == [10, 11], "the AK-74's carriers: the Duty fighter (his has a 1P29 on) and the bandit, once though he "
                            "has two; not a body, a squadless fighter, the actor, a zombie or a gun on the ground: %s" % ids)
     ivan = [c for c in ak.values() if c.id == 10][0] if ak else None
     vasya = [c for c in ak.values() if c.id == 11][0] if ak else None

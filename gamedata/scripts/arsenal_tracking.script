@@ -91,10 +91,13 @@ function tracked(e)
     return e ~= nil and st.tracked[e.sec] == true
 end
 
--- how many guns are tracked
+-- how many guns are tracked, of those the player could stop tracking: one whose mod is gone, or
+-- that only the jailbreak listed, has no page to stop it on and takes no place
 function count()
     local n = 0
-    for _ in pairs(st.tracked) do n = n + 1 end
+    for k in pairs(st.tracked) do
+        if trackable(arsenal_data.get(k)) then n = n + 1 end
+    end
     return n
 end
 
@@ -146,13 +149,26 @@ local function smart_name(id)
     return s and s:clsid() == clsid.smart_terrain and s:name() or nil
 end
 
--- a carriers() pass: the tracked guns' sections to their models, the carriers met, the fighters
--- already counted for a model
+-- a carriers() pass: the tracked guns' sections to their models (false for any other section met),
+-- the carriers met, the fighters already counted for a model
 local want, found, seen
+
+-- the tracked model a section is, or false. A gun with a scope on is a section of its own, which
+-- the catalog leaves out of a variant's members: the gun it is made of (its parent_section) counts
+local function wanted(sec)
+    local k = want[sec]
+    if k == nil then
+        k = want[ini_sys:r_string_ex(sec, "parent_section") or ""] or false
+        want[sec] = k
+    end
+    return k
+end
+
 local function one(se)
-    local k = want[se:section_name()]
-    local pid = k and se.parent_id
-    if not pid or pid == NOBODY or pid == 0 or seen[k .. ":" .. pid] then return end
+    local pid = se.parent_id
+    if not pid or pid == NOBODY or pid == 0 then return end
+    local k = wanted(se:section_name())
+    if not k or seen[k .. ":" .. pid] then return end
     local p = alife_object(pid)
     if not (p and IsStalker(nil, p:clsid()) and p:alive() and p.group_id ~= NOBODY and is_faction(p:community())) then
         return
@@ -435,11 +451,33 @@ local function load_state(m_data)
     end
 end
 
+-- Move what is kept under a section to the model that holds it now (a save from another catalog,
+-- mod list or language: arsenal_intel's regroup). A gun the game no longer has stays as it is, for
+-- when its mod is back. Two that are one model now keep the first's sightings
+function regroup()
+    local keys, tracked, spots = {}, {}, {}
+    for k in pairs(st.tracked) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        local e = arsenal_data.get(k) or arsenal_data.entry_for(k)
+        local nk = e and e.sec or k
+        tracked[nk] = true
+        spots[nk] = spots[nk] or st.spots[k]
+    end
+    st.tracked, st.spots = tracked, spots
+end
+
+local function actor_on_first_update()
+    local ok, err = pcall(regroup)
+    if not ok then printf("! Arsenal tracking: the tracked guns: %s", tostring(err)) end
+end
+
 -- for tests: the whole state, and a fresh one
 function state() return st end
 function reset() st = fresh() end
 
 function on_game_start()
+    RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
     RegisterScriptCallback("save_state", save_state)
     RegisterScriptCallback("load_state", load_state)
     RegisterScriptCallback("actor_on_info_callback", actor_on_info_callback)
