@@ -35,6 +35,8 @@ local GLOW_MIN, GLOW_MAX, GLOW_PERIOD = 40, 110, 2000
 -- the button for the model shown (add_action: Workbench's Customize, or another app's), in the
 -- bar over the lists left of Back; the first that applies
 local MAX_ACTIONS = 1
+-- the guns tracked at most (arsenal_tracking.MAX), each with its buttons on the tracked guns' page
+local MAX_TRACKED = 3
 local actions = {}      -- { { id, label, show, run }, ... }, in the order added
 
 -- an icon's brightness in a model's row, by the row's role: full once found, grayed while not,
@@ -185,6 +187,11 @@ function ArsenalPDA:__init(flat) super()
     -- time): Track or Stop tracking, and a network search
     self:AddCallback("spot_track", ui_events.BUTTON_CLICKED, self.OnTrack, self)
     self:AddCallback("spot_search", ui_events.BUTTON_CLICKED, self.OnSearch, self)
+    -- the same two for each gun of the tracked guns' page (ShowTracked)
+    for i = 1, MAX_TRACKED do
+        self:AddCallback("trk_stop_" .. i, ui_events.BUTTON_CLICKED, function() self:OnTrack(i) end, self)
+        self:AddCallback("trk_search_" .. i, ui_events.BUTTON_CLICKED, function() self:OnSearch(i) end, self)
+    end
 
     -- the footer, the same on every page: Silence, the jailbreak lamp, and the line naming the
     -- app, its version and its author, so a screenshot says which Arsenal it shows and how
@@ -278,10 +285,12 @@ local function safe(fn, ...)
 end
 
 -- the left list's keys: a category ("rifles"), a group's heading (GROUP .. "weapons"), or with
--- the toggle a faction's gear (FACTION .. "dolg"). Which it shows, and the row chosen last in
--- each, last while the game runs, the PDA's page and the flat window alike.
+-- the toggle a faction's gear (FACTION .. "dolg"), and first in either view the guns tracked
+-- (TRACKED). Which it shows, and the row chosen last in each, last while the game runs, the PDA's
+-- page and the flat window alike.
 local FACTION = "f:"
 local GROUP = "g:"
+local TRACKED = "t:"
 local by_faction = false
 local last_key = {}
 
@@ -302,8 +311,9 @@ end
 
 -- the models a row of the left list stands for: a category's, by name; a group's, its
 -- categories' in their order; a faction's gear, the guns its fighters carry and the suits and
--- helmets they wear, in the categories' order
+-- helmets they wear, in the categories' order; the guns tracked, by name
 local function models_of(key)
+    if key == TRACKED then return arsenal_tracking and safe(arsenal_tracking.list) or {} end
     if key and key:sub(1, #GROUP) == GROUP then
         local out = {}
         for _, g in ipairs(groups()) do
@@ -471,7 +481,15 @@ function ArsenalPDA:Update()
     -- the view has measured it
     if self.spot_refresh then
         self.spot_refresh = nil
-        if self.sec then
+        local row = self.cat_rows and self.cat_rows[TRACKED]
+        if row then row.count:SetText(self:TrackedCount()) end
+        if self.cat == TRACKED then
+            -- a gun no longer tracked leaves the list, its page gives way to the others' together
+            local was = self.sec
+            self.spot_scroll = self.detail:GetCurrentScrollPos()
+            self:FillWeapons()
+            if self.sec ~= was then self.spot_scroll = nil end
+        elseif self.sec then
             self.spot_scroll = self.detail:GetCurrentScrollPos()
             self:ShowEntry(self.sec)
         end
@@ -531,6 +549,11 @@ function ArsenalPDA:OnKeyboard(dik, action)
     return res
 end
 
+-- the tracked guns' row's count: "2/3"
+function ArsenalPDA:TrackedCount()
+    return string.format("%d/%d", safe(arsenal_tracking.count) or 0, arsenal_tracking.MAX)
+end
+
 -- the categories with something that turns up (with the jailbreak, anything), under their
 -- groups' headings, or with the toggle every faction with gear; each row with how many of what
 -- turns up are found, glowing while something listed under it is new. A folded group's
@@ -569,6 +592,11 @@ function ArsenalPDA:FillCategories()
             present[key] = true
             first = first or key
         end
+    end
+    -- the guns tracked, of the most: always there, so the page can say how to track one
+    if arsenal_tracking then
+        row(TRACKED, game.translate_string("st_arsenal_tracked"), "body", self:TrackedCount())
+        present[TRACKED] = true
     end
     if by_faction then
         for _, f in ipairs(arsenal_data.FACTIONS) do
@@ -634,6 +662,13 @@ end
 -- a click on a group's heading folds the group or opens it; the model list stays as it is
 function ArsenalPDA:OnCategoryClicked()
     local item = self.cat_list:GetSelectedItem()
+    -- the tracked guns' row, with one of them open: back to all of them
+    if item and item.key == TRACKED and self.sec then
+        self.sec = nil
+        view.sec = nil
+        self:FillWeapons()
+        return
+    end
     if not (item and item.heading) then return end
     local id = item.key:sub(#GROUP + 1)
     view.folded[id] = (not view.folded[id]) or nil
@@ -916,21 +951,24 @@ end
 
 -- the models of the chosen category or faction the player knows of (with the jailbreak, all), as
 -- the Show box picks and in the Sort box's order; a model is found once any of its variants is;
--- each row has its icon, a new one glows until it is clicked
+-- each row has its icon, a new one glows until it is clicked. The guns tracked are three at most:
+-- all of them show, by name, without the boxes
 function ArsenalPDA:FillWeapons()
     self.wpn_list:RemoveAll()
     self.wpn_rows = {}
-    self:FillSortBox()
+    local tracked = self.cat == TRACKED
+    for _, w in ipairs({ self.show_box, self.sort_box, self.sort_dir }) do w:Show(not tracked) end
+    if tracked then self.sort_key = "kind" else self:FillSortBox() end
     local show = view.show
     if show == "new" and not immersive() then show = "all" end
     local list = {}
     for _, e in ipairs(models_of(self.cat)) do
         if listed(e) then
             local found = arsenal_collection.entry_found(e) ~= nil
-            if passes(show, found, is_new(e)) then list[#list + 1] = e end
+            if tracked or passes(show, found, is_new(e)) then list[#list + 1] = e end
         end
     end
-    local up = sort_models(list, self.sort_key, view.reverse,
+    local up = sort_models(list, self.sort_key, view.reverse and not tracked,
         not (self.cat and self.cat:sub(1, #FACTION) == FACTION))
     self.sort_arrow:InitTexture(up and "ui_scroll_btn_up" or "ui_scroll_btn_down")
     local keep, first
@@ -950,6 +988,8 @@ function ArsenalPDA:FillWeapons()
         -- filled anew, the list is at its top: a row kept below what it shows comes into view, as
         -- on another app's model (Restore, at the next update; an open sets its own scrolling)
         if (keep + 1) * MODEL_ROW_H > self.wpn_list:GetHeight() then self.restore = { reveal = true } end
+    elseif tracked then
+        self:ShowTracked()
     elseif first then
         self.wpn_list:SetSelectedIndex(0)
         self:ShowEntry(first)
@@ -1255,26 +1295,35 @@ function ArsenalPDA:OnCompare()
     end
 end
 
--- Track, or Stop tracking, the gun shown; the entry is made anew at the next update
-function ArsenalPDA:OnTrack()
+-- the gun a click is about: the i-th on the tracked guns' page, else the one shown
+function ArsenalPDA:SpotGun(i)
+    if not arsenal_tracking then return nil end
+    if i then return self.trk_guns and self.trk_guns[i] end
+    return self.sec and arsenal_data.get(self.sec)
+end
+
+-- Track, or Stop tracking, the gun shown, or stop the i-th on the tracked guns' page; the entry
+-- is made anew at the next update
+function ArsenalPDA:OnTrack(i)
     local trk = arsenal_tracking
-    local e = trk and self.sec and arsenal_data.get(self.sec)
+    local e = self:SpotGun(i)
     if not e then return end
     local ok, err = pcall(trk.set_tracked, e, not trk.tracked(e))
-    if not ok then printf("[arsenal] tracking %s: %s", tostring(self.sec), tostring(err)) end
+    if not ok then printf("[arsenal] tracking %s: %s", tostring(e.sec), tostring(err)) end
     self.spot_refresh = true
 end
 
--- a network search spent on the gun shown: a sighting, or a line saying nobody carries one now
-function ArsenalPDA:OnSearch()
+-- a network search spent on the gun shown, or on the i-th on the tracked guns' page: a sighting,
+-- or a line under that gun saying nobody carries one now
+function ArsenalPDA:OnSearch(i)
     local trk = arsenal_tracking
-    local e = trk and self.sec and arsenal_data.get(self.sec)
+    local e = self:SpotGun(i)
     if not e then return end
     local ok, s, why = pcall(trk.search, e)
     if not ok then
-        printf("[arsenal] network search for %s: %s", tostring(self.sec), tostring(s))
+        printf("[arsenal] network search for %s: %s", tostring(e.sec), tostring(s))
     elseif not s and why == "nobody" then
-        self.spot_note = game.translate_string("st_arsenal_search_nobody")
+        self.spot_note, self.spot_note_sec = game.translate_string("st_arsenal_search_nobody"), e.sec
     end
     self.spot_refresh = true
 end
@@ -1286,6 +1335,100 @@ function ArsenalPDA:OnAction(i)
     if not ok then
         printf("[arsenal] the %s button failed: %s", a.id, tostring(err))
     end
+end
+
+-- What word has come of a tracked gun, for its page and the tracked guns' (`text` puts a line):
+-- where one was seen, newest first, dimmed once stale, or that there is none yet; and once, what
+-- a search that found nobody says
+function ArsenalPDA:SpotLines(e, text)
+    local trk = arsenal_tracking
+    local list = trk.spots(e)
+    if #list == 0 then text("entry_line", game.translate_string("st_arsenal_spot_none"), "dim") end
+    for _, s in ipairs(list) do
+        text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)
+    end
+    if self.spot_note and self.spot_note_sec == e.sec then
+        text("entry_line", self.spot_note, "warn")
+        self.spot_note = nil
+    end
+end
+
+-- Track or Stop tracking, and beside it a network search while one is in hand and the gun is
+-- tracked, at `y` of an entry, under the names the clicks come back by; returns the y below them
+function ArsenalPDA:SpotButtons(entry, y, on, track_name, search_name)
+    local trk = arsenal_tracking
+    local T = game.translate_string
+    local b = self.xml:Init3tButton("spot_track", entry)
+    b:SetWndPos(vector2():set(b:GetWndPos().x, y))
+    b:TextControl():SetText(T(on and "st_arsenal_untrack" or "st_arsenal_track"))
+    self:Register(b, track_name)
+    if on and trk.searches() > 0 then
+        local sb = self.xml:Init3tButton("spot_search", entry)
+        sb:SetWndPos(vector2():set(sb:GetWndPos().x, y))
+        sb:TextControl():SetText(string.format(T("st_arsenal_search"), tostring(trk.searches())))
+        self:Register(sb, search_name)
+    end
+    return y + b:GetHeight() + 4
+end
+
+-- how many guns are tracked of the most, the searches in hand and how far the next is
+local function track_status()
+    local trk = arsenal_tracking
+    local ne, nt = trk.next_search()
+    return string.format(game.translate_string("st_arsenal_track_status"), tostring(trk.count()), tostring(trk.MAX),
+        tostring(trk.searches()), tostring(ne), tostring(nt))
+end
+
+-- The tracked guns' page, in the entry's place while the left list is on their row and none of
+-- them is open: each gun's icon and name, what word has come of it, Stop tracking and Search;
+-- with none tracked, how to track one. A click on a gun in the list opens its own page.
+function ArsenalPDA:ShowTracked()
+    self.sec = nil
+    view.cat, view.sec = self.cat, nil
+    self.detail:Clear()
+    self:UpdateActions(nil)
+    self:UpdateCompare(nil)
+    local xml = self.xml
+    local entry = xml:InitStatic("entry", nil)
+    local y = 0
+    local function text(id, s, role)
+        local t = xml:InitTextWnd(id, entry)
+        t:SetWndPos(vector2():set(0, y))
+        t:SetText(s)
+        if role then t:SetTextColor(theme.argb(role)) end
+        if id == "entry_line" then t:AdjustHeightToText() end
+        y = y + t:GetHeight() + 2
+    end
+    local function rule()
+        local r = xml:InitStatic("entry_rule", entry)
+        r:SetWndPos(vector2():set(0, y))
+        y = y + 1 + GAP
+    end
+    text("entry_heading", game.translate_string("st_arsenal_spotted"))
+    rule()
+    self.trk_guns = models_of(TRACKED)
+    for i, e in ipairs(self.trk_guns) do
+        local panel = xml:InitStatic("part_icon_frame", entry)
+        panel:SetWndPos(vector2():set(0, y))
+        put_icon(xml, entry, panel, shown_variant(e).sec, TILE_PAD)
+        local name = xml:InitTextWnd("part_name", entry)
+        name:SetWndPos(vector2():set(name:GetWndPos().x, y + PART_TEXT_DY))
+        name:SetText(e.name)
+        name:SetTextColor(theme.argb("heading"))
+        name:AdjustHeightToText()
+        y = y + math.max(panel:GetHeight(), name:GetHeight() + PART_TEXT_DY) + 4
+        self:SpotLines(e, text)
+        y = self:SpotButtons(entry, y + 2, true, "trk_stop_" .. i, "trk_search_" .. i) + GAP
+        rule()
+    end
+    if #self.trk_guns == 0 then
+        text("entry_line", string.format(game.translate_string("st_arsenal_tracked_none"), tostring(arsenal_tracking.MAX)))
+        y = y + GAP
+    end
+    text("entry_line", track_status(), "dim")
+    entry:SetWndSize(vector2():set(entry:GetWidth(), y + GAP))
+    self.detail:AddWindow(entry, true)
+    self.detail:ScrollToBegin()
 end
 
 -- A model's page. Its variants (sections of its name that differ in play) share it: the
@@ -1814,37 +1957,16 @@ function ArsenalPDA:ShowEntry(sec)
         rule()
         local on = trk.tracked(e)
         if on then
-            local list = trk.spots(e)
-            if #list == 0 then text("entry_line", T("st_arsenal_spot_none"), "dim") end
-            for _, s in ipairs(list) do
-                text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)
-            end
+            self:SpotLines(e, text)
         else
             text("entry_line", T("st_arsenal_spot_off"), "dim")
-        end
-        if self.spot_note then
-            text("entry_line", self.spot_note, "warn")
-            self.spot_note = nil
         end
         if not on and trk.count() >= trk.MAX then
             text("entry_line", string.format(T("st_arsenal_track_full"), tostring(trk.MAX)), "warn")
         else
-            y = y + 2
-            local b = xml:Init3tButton("spot_track", entry)
-            b:SetWndPos(vector2():set(b:GetWndPos().x, y))
-            b:TextControl():SetText(T(on and "st_arsenal_untrack" or "st_arsenal_track"))
-            self:Register(b, "spot_track")
-            if on and trk.searches() > 0 then
-                local sb = xml:Init3tButton("spot_search", entry)
-                sb:SetWndPos(vector2():set(sb:GetWndPos().x, y))
-                sb:TextControl():SetText(string.format(T("st_arsenal_search"), tostring(trk.searches())))
-                self:Register(sb, "spot_search")
-            end
-            y = y + b:GetHeight() + 4
+            y = self:SpotButtons(entry, y + 2, on, "spot_track", "spot_search")
         end
-        local ne, nt = trk.next_search()
-        text("entry_line", string.format(T("st_arsenal_track_status"), tostring(trk.count()), tostring(trk.MAX),
-            tostring(trk.searches()), tostring(ne), tostring(nt)), "dim")
+        text("entry_line", track_status(), "dim")
     end
 
     -- the variants, shown variant's first

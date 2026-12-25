@@ -942,6 +942,12 @@
 	<string id="st_arsenal_untrack">
 		<text>Stop tracking</text>
 	</string>
+	<string id="st_arsenal_tracked">
+		<text>Tracked</text>
+	</string>
+	<string id="st_arsenal_tracked_none">
+		<text>You track no guns. Press Track on a gun's page, for up to %s guns, and word of who had one comes here.</text>
+	</string>
 	<string id="st_arsenal_search">
 		<text>Search (%s)</text>
 	</string>

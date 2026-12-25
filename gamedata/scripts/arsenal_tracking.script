@@ -101,6 +101,20 @@ function count()
     return n
 end
 
+-- the guns tracked that can be, by name: the ones count() counts
+function list()
+    local out = {}
+    for k in pairs(st.tracked) do
+        local e = arsenal_data.get(k)
+        if trackable(e) then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.sec < b.sec
+    end)
+    return out
+end
+
 -- Track a gun or stop: true when it is so; false and "full" with MAX tracked already, false for
 -- one that cannot be tracked. A gun no longer tracked forgets its sightings.
 function set_tracked(e, on)
