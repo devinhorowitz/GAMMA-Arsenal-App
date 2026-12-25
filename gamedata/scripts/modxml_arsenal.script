@@ -14,6 +14,10 @@
     or trader about special gear. Their dialogs go into gameplay\dialogs.xml, and every
     character gets the first; a character with a technician's or trader's dialog
     (dm_tech_repair, dm_init_trader) gets the second.
+
+    The map marker of a tracked gun's sighting (arsenal_map): its spot type goes into every
+    map_spots file the game may read (map_spots.xml, and the 16:9 and 21:9 ones). On the PDA's
+    map only, not the minimap.
 --]]
 
 local DIALOGS = [[
@@ -58,6 +62,13 @@ local DIALOGS = [[
 </dialog>
 ]]
 
+local MAP_SPOT = [[
+<arsenal_spotted><level_map spot="arsenal_spotted_spot"/></arsenal_spotted>
+<arsenal_spotted_spot width="21" height="21" stretch="1" alignment="c" location_level="5">
+    <texture r="238" g="155" b="23">arsenal_spot</texture>
+</arsenal_spotted_spot>
+]]
+
 local GUNSMITHS = { "dm_tech_repair", "dm_init_trader" }
 
 -- the pages' sections (arsenal_pages) and the titles the PDA shows for them
@@ -81,6 +92,10 @@ local function edit(name, xml)
         if #xml:query("dialog[id=arsenal_rumor]") == 0 then
             xml:insertFromXMLString(DIALOGS)
         end
+        return
+    end
+    if name:match("^ui[\\/]map_spots[_%d]*%.xml$") then
+        if #xml:query("arsenal_spotted") == 0 then xml:insertFromXMLString(MAP_SPOT) end
         return
     end
     if not name:match("^ui[\\/]pda[%w_]*%.xml$") then return end

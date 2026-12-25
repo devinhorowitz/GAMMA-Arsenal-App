@@ -352,6 +352,8 @@ STRINGS = [
     ("ui_mcm_lst_arsenal_spot_hints", "Намёки"),
     ("ui_mcm_lst_arsenal_spot_standard", "Обычно"),
     ("ui_mcm_lst_arsenal_spot_precise", "Точно"),
+    ("ui_mcm_arsenal_map_marks", "Последний раз видели: метка на карте"),
+    ("ui_mcm_arsenal_map_marks_desc", "Отмечает на карте КПК лагерь, где в последний раз видели каждый отслеживаемый ствол. Наведите курсор на метку, чтобы прочитать весть. Намёки не называют лагеря, поэтому метки не дают."),
 ]
 
 

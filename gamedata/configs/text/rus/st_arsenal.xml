@@ -1020,4 +1020,10 @@
 	<string id="ui_mcm_lst_arsenal_spot_precise">
 		<text>Точно</text>
 	</string>
+	<string id="ui_mcm_arsenal_map_marks">
+		<text>Последний раз видели: метка на карте</text>
+	</string>
+	<string id="ui_mcm_arsenal_map_marks_desc">
+		<text>Отмечает на карте КПК лагерь, где в последний раз видели каждый отслеживаемый ствол. Наведите курсор на метку, чтобы прочитать весть. Намёки не называют лагеря, поэтому метки не дают.</text>
+	</string>
 </string_table>

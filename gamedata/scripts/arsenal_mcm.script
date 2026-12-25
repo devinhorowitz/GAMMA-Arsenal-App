@@ -17,6 +17,8 @@
         (arsenal_intel.gunsmith_ok). Off leaves the free talk about gear alone.
       - spotted (standard): how much a sighting of a gun the player tracks tells
         (arsenal_tracking): hints, standard or precise.
+      - map_marks (on): marks on the PDA map the camp where each tracked gun was last spotted
+        (arsenal_map).
       - news (on): Arsenal's PDA messages. The Silence box at the foot of its pages writes the
         same option.
       - sources (off): ends each model's page with the files the game read it from
@@ -54,6 +56,7 @@ function on_mcm_load()
             -- how much a sighting of a tracked gun tells (arsenal_tracking): hints, standard, precise
             { id = "spotted", type = "radio_h", val = 2, def = 2,
               content = { { 1, "arsenal_spot_hints" }, { 2, "arsenal_spot_standard" }, { 3, "arsenal_spot_precise" } } },
+            { id = "map_marks", type = "check", val = 1, def = true },
             { id = "news", type = "check", val = 1, def = true },
             { id = "sources", type = "check", val = 1, def = false },
             { id = "about", type = "desc", text = "ui_mcm_arsenal_about" },
@@ -135,6 +138,13 @@ function spotted()
     local ok, v = pcall(opt, "arsenal/spotted")
     v = ok and tonumber(v)
     return (v and v >= 1 and v <= 3) and v or 2
+end
+
+-- whether the PDA map marks where the tracked guns were last spotted: true unless the player
+-- turned it off
+function map_marks()
+    local ok, v = pcall(opt, "arsenal/map_marks")
+    return not (ok and v == false)
 end
 
 -- whether Arsenal's PDA messages are on: true unless the player silenced them

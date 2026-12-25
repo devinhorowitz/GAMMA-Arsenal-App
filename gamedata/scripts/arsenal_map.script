@@ -1,0 +1,81 @@
+--[[
+    Arsenal on the PDA map: where the tracked guns were last spotted (arsenal_tracking).
+
+    Each tracked gun has a marker, a crosshair in Arsenal's orange, on the camp its latest
+    sighting names; guns last seen at one camp share it. Hovering it gives each gun and its
+    sighting, in the words of the gun's page. A sighting from a novice or trainee tells only a
+    faction and a level, and one may name no camp: the latest that does keeps its marker then,
+    its age in its hint. With MCM's detail at Hints there are no markers, as no sighting names a
+    camp; MCM's switch (arsenal/map_marks) takes them off as well.
+
+    The map is only seen in the PDA, so the markers are brought up to date as the PDA opens or
+    turns to another section (arsenal_pages calls refresh), and nothing runs in between.
+
+    Nothing here is saved: the markers are added with map_add_object_spot, not its _ser twin, and
+    their spot type comes from modxml_arsenal, so a save holds none and Arsenal can be removed.
+    A marker is of the smart terrain, the camp itself, never of the fighter: it does not follow
+    him.
+--]]
+
+SPOT = "arsenal_spotted"        -- modxml_arsenal
+
+local placed = {}               -- smart terrain's id -> the hint on its marker
+
+-- the camp, the smart terrain's object, of the latest sighting that names one, and the sighting
+local function latest(e)
+    for _, s in ipairs(arsenal_tracking.spots(e)) do
+        local se = not s.vague and s.smart and SIMBOARD.smarts_by_names[s.smart]
+        if se then return se, s end
+    end
+    return nil
+end
+
+-- the markers there should be: { [smart terrain's id] = hint }. The UI breaks a line at the two
+-- characters \n, as the game's own map hints write it, not at a newline character
+function wanted()
+    local out = {}
+    if not (arsenal_tracking and arsenal_mcm.map_marks()) or arsenal_tracking.precision() == arsenal_tracking.HINTS then
+        return out
+    end
+    for _, e in ipairs(arsenal_tracking.list()) do
+        local se, s = latest(e)
+        if se then
+            local text = e.name .. "\\n" .. arsenal_tracking.line(s)
+            out[se.id] = out[se.id] and (out[se.id] .. "\\n \\n" .. text) or text
+        end
+    end
+    return out
+end
+
+local function on_map(id)
+    return level.map_has_object_spot(id, SPOT) ~= 0
+end
+
+-- the map brought up to date: markers come, go, and say what is so now
+function update()
+    local want = wanted()
+    for id in pairs(placed) do
+        if not want[id] then
+            if on_map(id) then level.map_remove_object_spot(id, SPOT) end
+            placed[id] = nil
+        end
+    end
+    for id, hint in pairs(want) do
+        if not on_map(id) then
+            level.map_add_object_spot(id, SPOT, hint)
+        elseif placed[id] ~= hint then
+            level.map_change_spot_hint(id, SPOT, hint)
+        end
+        placed[id] = hint
+    end
+end
+
+-- update, caught and logged, each failure once: it runs as the PDA opens, which goes on
+local said = {}
+function refresh()
+    local ok, err = pcall(update)
+    if not ok and not said[tostring(err)] then
+        said[tostring(err)] = true
+        printf("[arsenal] the map's markers: %s", tostring(err))
+    end
+end
