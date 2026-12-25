@@ -222,11 +222,11 @@ def main():
     mcm, g.ui_mcm = g.ui_mcm, None
     check(m.sources() is False, "off without MCM")
     g.ui_mcm = mcm
-    # "Paid word of special guns": the talk where a technician sells word of a special gun
+    # "Paid word of special gear": the talk where a technician sells word of a special piece
     # (arsenal_intel.gunsmith_ok); a check box, on by default, so a player who never opens MCM keeps it
     smith = [o for o in opts.gr.values() if o.id == "gunsmith"]
     check(len(smith) == 1 and smith[0].type == "check" and smith[0]["def"] is True,
-          "Paid word of special guns is a check box, on by default (true, not nil)")
+          "Paid word of special gear is a check box, on by default (true, not nil)")
     check(m.gunsmith() is True, "on while the option is unset")
     g.options["arsenal/gunsmith"] = False
     check(m.gunsmith() is False, "off once the player turns it off")

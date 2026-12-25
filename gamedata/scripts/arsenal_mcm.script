@@ -13,7 +13,7 @@
       - count_seen (off): what the player only sees counts as found (arsenal_collection).
       - jailbreak (off): lists everything the game has. Arsenal otherwise lists what the player
         has learned of (arsenal_intel).
-      - gunsmith (on): the talk where a technician or trader sells word of a special gun
+      - gunsmith (on): the talk where a technician or trader sells word of a special piece
         (arsenal_intel.gunsmith_ok). Off leaves the free talk about gear alone.
       - spotted (standard): how much a sighting of a gun the player tracks tells
         (arsenal_tracking): hints, standard or precise.
@@ -122,7 +122,7 @@ function jailbreak()
     return (ok and v == true) or false
 end
 
--- whether technicians and traders sell word of special guns: true unless the player turned the
+-- whether technicians and traders sell word of special gear: true unless the player turned the
 -- talk off
 function gunsmith()
     local ok, v = pcall(opt, "arsenal/gunsmith")

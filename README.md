@@ -31,7 +31,7 @@ and what its new-game kit offers. The rest you learn in the Zone:
 
 - **Fights.** A fighter you kill shows you his gun, what is on it, and his suit, and who
   carries them. Every ten kills of a faction bring word of more of its gear; from
-  twenty-five on, you know the specs of all its gear you have learned of.
+  twenty-five on, you know the specs of all its guns and suits you have learned of.
 - **Identifying.** With Immersive Identification, a fighter you identify shows you the gun he
   holds, and who carries it, without a fight, whether or not his tag names the weapon.
 - **Looking.** A body, a stash or a trader's stock teaches you what is in it, what is on its
@@ -44,9 +44,9 @@ and what its new-game kit offers. The rest you learn in the Zone:
   a technician decrypts it; a rare one carries full specs.
 - **Talking.** Anyone willing will pass on one thing a day that his faction, an ally or an
   enemy carries, up to his own rank; experts, masters and legends know its specs.
-  Technicians and traders know of special guns, the ones no ordinary fighter carries, and
-  will tell you what one is and how to get it, for a price. **MCM > Arsenal > Paid word of
-  special guns** turns that offer off; the free talk stays.
+  Technicians and traders know of special guns, knives, suits and helmets, the ones no
+  ordinary fighter has, and will tell you what one is and how to get it, for a price.
+  **MCM > Arsenal > Paid word of special gear** turns that offer off; the free talk stays.
 
 Attachments you learn of only first-hand, from what you find, kill and open: PDAs and talks
 keep to guns and suits.

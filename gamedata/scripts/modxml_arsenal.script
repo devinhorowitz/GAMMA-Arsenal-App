@@ -11,7 +11,7 @@
     launcher page or other pda_ files.
 
     The talks (arsenal_intel): asking anyone about gear they have seen, and asking a technician
-    or trader about special guns. Their dialogs go into gameplay\dialogs.xml, and every
+    or trader about special gear. Their dialogs go into gameplay\dialogs.xml, and every
     character gets the first; a character with a technician's or trader's dialog
     (dm_tech_repair, dm_init_trader) gets the second.
 --]]

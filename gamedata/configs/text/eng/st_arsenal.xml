@@ -346,10 +346,10 @@
 		<text>Nothing worth telling.</text>
 	</string>
 	<string id="st_arsenal_gunsmith_ask">
-		<text>Know of any special guns?</text>
+		<text>Know of any special gear?</text>
 	</string>
 	<string id="st_arsenal_gunsmith_offer">
-		<text>There's one you haven't heard of. What it is and how to get it: %s RU.</text>
+		<text>There's a piece you haven't heard of. What it is and how to get it: %s RU.</text>
 	</string>
 	<string id="st_arsenal_gunsmith_yes">
 		<text>Deal.</text>
@@ -922,10 +922,10 @@
 		<text>Opens Arsenal from a tab of its own in the PDA's tab bar, after the others, instead of its tile in Mod App Creator's Launcher. The tile keeps a crowded tab bar readable. Takes effect when you are back in the game.</text>
 	</string>
 	<string id="ui_mcm_arsenal_gunsmith">
-		<text>Paid word of special guns</text>
+		<text>Paid word of special gear</text>
 	</string>
 	<string id="ui_mcm_arsenal_gunsmith_desc">
-		<text>Technicians and traders offer, for money, to tell you of a special gun no ordinary fighter carries, and how to get it. Off, they don't offer. The free talk about gear stays.</text>
+		<text>Technicians and traders offer, for money, to tell you of a special gun, knife, suit or helmet no ordinary fighter has, and how to get it. Off, they don't offer. The free talk about gear stays.</text>
 	</string>
 	<string id="st_arsenal_spotted">
 		<text>Last spotted:</text>
