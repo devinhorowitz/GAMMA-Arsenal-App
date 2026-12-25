@@ -136,6 +136,8 @@ world()
 """
 
 MUTANTS = {
+    "list_unlisted": ("        if trackable(e) then out[#out + 1] = e end", "        out[#out + 1] = e"),
+    "list_unsorted": ("        if a.name ~= b.name then return a.name < b.name end\n", "        if a.name ~= b.name then return a.name > b.name end\n"),
     "scoped_missed": ('        k = want[ini_sys:r_string_ex(sec, "parent_section") or ""] or false', "        k = false"),
     "count_orphans": ("        if trackable(arsenal_data.get(k)) then n = n + 1 end", "        n = n + 1"),
     "regroup_never": ('    RegisterScriptCallback("actor_on_first_update", actor_on_first_update)\n', ""),
@@ -261,6 +263,14 @@ def main():
     m.set_tracked(M("wpn_rpg7"), True)
     lua.execute("LISTED.wpn_rpg7 = false")
     check(m.count() == 0, "one the player no longer knows of (tracked with the jailbreak on) takes no place")
+
+    # the tracked guns, by name, for their page
+    fresh()
+    for k in ("wpn_toz34", "wpn_ak74", "wpn_rpg7"):
+        m.set_tracked(M(k), True)
+    lua.execute("LISTED.wpn_rpg7 = false")
+    names = [e.name for e in run(lambda: m.list()).values()]
+    check(names == sorted(names) and len(names) == 2 == m.count(), "the guns tracked, by name, as many as are counted: %s" % names)
 
     # what can be tracked, and how many
     fresh()

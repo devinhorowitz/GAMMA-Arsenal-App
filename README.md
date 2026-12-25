@@ -120,6 +120,10 @@ Looking for a particular gun? Press **Track** on its page, for up to three guns 
 word of who had one comes your way: who he is, the camp he was at, where his squad was headed,
 and how long ago that was. The page keeps the last three sightings of each.
 
+**Tracked**, at the top of the list on the left, shows the guns you track together: each with its
+sightings, **Stop tracking** and **Search**. Click a gun in the middle list for its own page, and
+**Tracked** again to come back.
+
 - **PDAs you find** tell what their owners saw, and so does **the rumor talk**. A witness knows
   of fighters on his own level, or of his own faction.
 - **A network search** asks the whole Zone; **Search** on a tracked gun's page spends one. You

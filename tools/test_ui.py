@@ -568,8 +568,9 @@ MUTANTS = {
     "model_found": ("local found = arsenal_collection.entry_found(e) ~= nil",
                     "local found = arsenal_collection.is_found(e.sec)"),
     "card_always": ("if know and arsenal_data.has_stat_card(shown.sec) then", "if know then"),
-    "filter": ("            if passes(show, found, is_new(e)) then list[#list + 1] = e end", "            list[#list + 1] = e"),
-    "add_after": ("self.detail:AddWindow(entry, true)", "-- not added"),
+    "filter": ("            if tracked or passes(show, found, is_new(e)) then list[#list + 1] = e end", "            list[#list + 1] = e"),
+    "add_after": ("y + GAP))\n    self.detail:AddWindow(entry, true)\n    self.detail:ScrollToBegin()\nend\n\nfunction get_ui()",
+                  "y + GAP))\n    -- not added\nend\n\nfunction get_ui()"),
     "no_combine": ("if #values < 2 then", "if true then"),
     "first_variant": ("            shown = v\n            break", "            break"),
     "no_variants": ("if know and #e.variants > 1 then", "if false then"),
@@ -638,10 +639,10 @@ MUTANTS = {
     "action_everywhere": ("        if not a.show or safe(a.show, sec) then", "        if true then"),
     "action_model_key": ("    local ok, err = pcall(a.run, self.action_sec)", "    local ok, err = pcall(a.run, self.sec)"),
     "action_unguarded": ("    local ok, err = pcall(a.run, self.action_sec)", "    local ok, err = true, a.run(self.action_sec)"),
-    "action_stale": ("    self.detail:Clear()\n    self:UpdateActions(nil)\n", "    self.detail:Clear()\n"),
+    "action_stale": ("    self:UpdateActions(nil)\n    self:UpdateCompare(nil)\n    if not sec", "    self:UpdateCompare(nil)\n    if not sec"),
     "cmp_hidden": ("    self.cmp_add:Show(can)", "    self.cmp_add:Show(false)"),
     "cmp_everywhere": ("    local can = sec ~= nil and safe(arsenal_compare.comparable, sec) == true", "    local can = sec ~= nil"),
-    "cmp_stale": ("    self:UpdateActions(nil)\n    self:UpdateCompare(nil)\n", "    self:UpdateActions(nil)\n"),
+    "cmp_stale": ("    self:UpdateActions(nil)\n    self:UpdateCompare(nil)\n    if not sec", "    self:UpdateActions(nil)\n    if not sec"),
     "cmp_variant": ("    self:UpdateCompare(shown.sec)\n", "    self:UpdateCompare(sec)\n"),
     "cmp_no_open": ('    elseif what then\n        arsenal_pages.open("compare")', "    elseif what then\n        -- stays"),
     "cmp_open_first": ('    if what == "left" then\n        self:UpdateCompare(sec)', "    if false then\n        self:UpdateCompare(sec)"),
@@ -760,7 +761,7 @@ MUTANTS = {
     "show_same_refills": ("    if not s or s == view.show then return end\n", "    if not s then return end\n"),
     "sort_same_refills": ("    if not o or o.key == view.sort[sort_mode(self.cat)] then return end\n",
                           "    if not o then return end\n"),
-    "sort_ignored": ("    local up = sort_models(list, self.sort_key, view.reverse,\n        not (self.cat and self.cat:sub(1, #FACTION) == FACTION))\n",
+    "sort_ignored": ("    local up = sort_models(list, self.sort_key, view.reverse and not tracked,\n        not (self.cat and self.cat:sub(1, #FACTION) == FACTION))\n",
                      "    local up = true\n"),
     "sort_faction_unnamed": ('    if key == "kind" or (key == "name" and by_name) then', '    if key == "kind" or key == "name" then'),
     "sort_name_unreversed": ("            for i = 1, math.floor(#list / 2) do list[i], list[#list + 1 - i] = list[#list + 1 - i], list[i] end\n", ""),
@@ -798,39 +799,57 @@ MUTANTS = {
     # Last spotted (arsenal_tracking)
     "spot_none": ("    if trk and safe(trk.trackable, e) then\n", "    if false then\n"),
     "spot_untrackable": ("    if trk and safe(trk.trackable, e) then\n", "    if trk then\n"),
-    "spot_unlisted": ('                text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)\n', ""),
+    "spot_unlisted": ('        text("entry_line", safe(trk.line, s) or "", safe(trk.stale, s) and "dim" or nil)\n', ""),
     "spot_stale_bright": ('safe(trk.stale, s) and "dim" or nil)', "nil)"),
-    "spot_none_silent": ('            if #list == 0 then text("entry_line", T("st_arsenal_spot_none"), "dim") end\n', ""),
+    "spot_none_silent": ('    if #list == 0 then text("entry_line", game.translate_string("st_arsenal_spot_none"), "dim") end\n', ""),
     "spot_off_silent": ('            text("entry_line", T("st_arsenal_spot_off"), "dim")\n', ""),
-    "spot_note_lost": ('            text("entry_line", self.spot_note, "warn")\n', ""),
-    "spot_note_kept": ("            self.spot_note = nil\n", ""),
+    "spot_note_lost": ('        text("entry_line", self.spot_note, "warn")\n', ""),
+    "spot_note_kept": ("        self.spot_note = nil\n", ""),
     "spot_full_ignored": ("        if not on and trk.count() >= trk.MAX then", "        if false then"),
     "spot_full_untrack": ("        if not on and trk.count() >= trk.MAX then", "        if trk.count() >= trk.MAX then"),
     "spot_label_fixed": ('T(on and "st_arsenal_untrack" or "st_arsenal_track")', 'T("st_arsenal_track")'),
-    "spot_track_unregistered": ('            self:Register(b, "spot_track")\n', ""),
-    "spot_search_always": ("            if on and trk.searches() > 0 then", "            if on then"),
-    "spot_search_untracked": ("            if on and trk.searches() > 0 then", "            if trk.searches() > 0 then"),
-    "spot_search_unregistered": ('                self:Register(sb, "spot_search")\n', ""),
+    "spot_track_unregistered": ('    self:Register(b, track_name)\n', ""),
+    "spot_search_always": ("    if on and trk.searches() > 0 then", "    if on then"),
+    "spot_search_untracked": ("    if on and trk.searches() > 0 then", "    if trk.searches() > 0 then"),
+    "spot_search_unregistered": ('        self:Register(sb, search_name)\n', ""),
     "spot_search_on_track": ("sb:SetWndPos(vector2():set(sb:GetWndPos().x, y))", "sb:SetWndPos(vector2():set(0, y))"),
-    "spot_buttons_overlap": ("            y = y + b:GetHeight() + 4\n", "            y = y + 4\n"),
-    "spot_status_swapped": ('tostring(trk.searches()), tostring(ne), tostring(nt)), "dim")',
-                            'tostring(trk.searches()), tostring(nt), tostring(ne)), "dim")'),
+    "spot_buttons_overlap": ("    return y + b:GetHeight() + 4\n", "    return y + 4\n"),
+    "spot_status_swapped": ('tostring(trk.searches()), tostring(ne), tostring(nt))',
+                            'tostring(trk.searches()), tostring(nt), tostring(ne))'),
     "spot_no_callback": ('    self:AddCallback("spot_track", ui_events.BUTTON_CLICKED, self.OnTrack, self)\n', ""),
     "spot_search_no_callback": ('    self:AddCallback("spot_search", ui_events.BUTTON_CLICKED, self.OnSearch, self)\n', ""),
     "spot_track_now": ("tostring(err)) end\n    self.spot_refresh = true\n", "tostring(err)) end\n    self:ShowEntry(self.sec)\n"),
     "spot_track_stays": ("tostring(err)) end\n    self.spot_refresh = true\n", "tostring(err)) end\n"),
-    "spot_search_stays": ('st_arsenal_search_nobody")\n    end\n    self.spot_refresh = true\n', 'st_arsenal_search_nobody")\n    end\n'),
+    "spot_search_stays": ('st_arsenal_search_nobody"), e.sec\n    end\n    self.spot_refresh = true\n', 'st_arsenal_search_nobody"), e.sec\n    end\n'),
     "spot_search_nobody_silent": ('    elseif not s and why == "nobody" then', "    elseif false then"),
     "spot_track_unguarded": ("local ok, err = pcall(trk.set_tracked, e, not trk.tracked(e))",
                              "local ok, err = true, trk.set_tracked(e, not trk.tracked(e))"),
     "spot_search_unguarded": ("local ok, s, why = pcall(trk.search, e)", "local ok, s, why = true, trk.search(e)"),
     "spot_refresh_unheard": ("    if self.spot_refresh then\n", "    if false then\n"),
-    "spot_scroll_lost": ("            self.spot_scroll = self.detail:GetCurrentScrollPos()\n", ""),
+    "spot_scroll_lost": ("        elseif self.sec then\n            self.spot_scroll = self.detail:GetCurrentScrollPos()\n", "        elseif self.sec then\n"),
     "spot_scroll_now": ("            self:ShowEntry(self.sec)\n        end\n    elseif self.spot_scroll then",
                         "            self:ShowEntry(self.sec)\n            scroll_to(self.detail, self.spot_scroll)\n"
                         "        end\n    elseif self.spot_scroll then"),
     "spot_scroll_kept": ("        scroll_to(self.detail, self.spot_scroll)\n        self.spot_scroll = nil\n",
                          "        scroll_to(self.detail, self.spot_scroll)\n"),
+    # the tracked guns' page
+    "trk_no_row": ("        present[TRACKED] = true\n", ""),
+    "trk_count_stale": ("        if row then row.count:SetText(self:TrackedCount()) end\n", ""),
+    "trk_first_shown": ("    elseif tracked then\n        self:ShowTracked()\n", ""),
+    "trk_filtered": ("            if tracked or passes(", "            if passes("),
+    "trk_boxes_stay": ("do w:Show(not tracked) end", "do w:Show(true) end"),
+    "trk_reversed": ("view.reverse and not tracked,", "view.reverse,"),
+    "trk_no_way_back": ("    if item and item.key == TRACKED and self.sec then", "    if false then"),
+    "trk_buttons_deaf": ('        self:AddCallback("trk_stop_" .. i, ui_events.BUTTON_CLICKED, function() self:OnTrack(i) end, self)\n', ""),
+    "trk_search_deaf": ('        self:AddCallback("trk_search_" .. i, ui_events.BUTTON_CLICKED, function() self:OnSearch(i) end, self)\n', ""),
+    "trk_wrong_gun": ("    if i then return self.trk_guns and self.trk_guns[i] end", "    if i then return self.trk_guns and self.trk_guns[1] end"),
+    "trk_note_everywhere": ("    if self.spot_note and self.spot_note_sec == e.sec then", "    if self.spot_note then"),
+    "trk_empty_silent": ("    if #self.trk_guns == 0 then\n", "    if false then\n"),
+    "trk_compare_stale": ("    self:UpdateActions(nil)\n    self:UpdateCompare(nil)\n    local xml", "    self:UpdateActions(nil)\n    local xml"),
+    "trk_not_added": ("    self.detail:AddWindow(entry, true)\n    self.detail:ScrollToBegin()\nend\n\n-- A model's page", "end\n\n-- A model's page"),
+    "trk_gone_stays": ("        if self.cat == TRACKED then\n", "        if false then\n"),
+    "trk_scroll_kept": ("            if self.sec ~= was then self.spot_scroll = nil end\n", ""),
+    "trk_names_overlap": ("        y = y + math.max(panel:GetHeight(), name:GetHeight() + PART_TEXT_DY) + 4\n        self:SpotLines", "        self:SpotLines"),
     # the clamp by GetMaxScrollPos scroll_to had: a stale read holds the entry short of where it was
     "scroll_trusts_max": ("    ctrl:SetScrollPos(math.max(0, pos))\n",
                           "    ctrl:SetScrollPos(math.max(0, math.min(pos, tonumber(ctrl:GetMaxScrollPos()) or pos)))\n"),
@@ -2347,6 +2366,106 @@ arsenal_tracking = {
     check(err1 is None and err2 is None and any("tracking wpn_pm" in x and "boom" in x for x in log)
           and any("network search for wpn_pm" in x and "boom" in x for x in log),
           "a tracking call that fails is logged, never raised in the click: %s %s %s" % (err1, err2, log))
+
+    # The tracked guns' page: their row, first in the left list in either view, with how many of
+    # the most; on it, the guns by name with neither box over them, and in the entry's place all of
+    # them together, each with its icon, its sightings and its own buttons. A gun clicked opens
+    # its page, a click on the row again comes back; one stopped leaves; none, how to track one
+    tracking = io.open(os.path.join(GD, "scripts", "arsenal_tracking.script"), encoding="latin-1").read()
+    most = re.search(r"^MAX = (\d+)", tracking, re.M).group(1)
+    check("local MAX_TRACKED = %s\n" % most in src, "buttons for as many guns as can be tracked: %s" % most)
+    lua.execute("""
+TRK = { on = { wpn_pm = true, wpn_fort = true }, log = {}, searches = 1,
+        spots = { wpn_fort = { { name = "Ivan" }, { name = "Petro", old = true } } } }
+arsenal_tracking.list = function()
+    local out = {}
+    for _, e in ipairs(arsenal_data.list("pistols")) do if TRK.on[e.sec] then out[#out + 1] = e end end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+""")
+    trk = g.TRK
+
+    def pick(u, key):
+        """a click on a row of the left list: a new one is selected first"""
+        idx = u.cat_index[key]
+        if u.cat_list.sel != idx:
+            u.cat_list.sel = idx
+            u.cb.cat_list()
+        u.clk.cat_list()
+
+    def said(u):
+        return [(c.path, c.text, c.color) for c in shown(u).children.values() if c.text]
+
+    ui = m.get_ui()
+    ui.Update(ui)
+    row = ui.cat_list["items"][1]
+    was = ui.sec
+    check(row.name.text == S["st_arsenal_tracked"] and row.count.text == "2/2" and was is not None and ui.cat != "t:",
+          "the tracked guns' row comes first, and the page still opens on a category: %s %s %s"
+          % (row.name.text, row.count.text, ui.cat))
+    show_only(ui, "found")
+    ui.cb.sort_dir()
+    pick(ui, "t:")
+    names = [r.name.text for r in ui.wpn_list["items"].values()]
+    b = said(ui)
+    note = ("entry_line", S["st_arsenal_search_nobody"], "warn")
+    want = [("entry_heading", "Last spotted:", None),
+            ("part_name", "Fort-17", "heading"), ("entry_line", "Seen: Ivan", None), ("entry_line", "Seen: Petro", "dim"),
+            stop, ("spot_search", "Search (1)", None),
+            ("part_name", "PM", "heading"), none, stop, ("spot_search", "Search (1)", None),
+            ("entry_line", counts(2, 1), "dim")]
+    check(names == ["Fort-17", "PM"] and ui.sec is None and b == want,
+          "both guns, though Show asks for the found ones and the order is turned round: %s %s" % (names, b))
+    check(not ui.show_box.shown and not ui.sort_box.shown and not ui.sort_dir.shown and not ui.cmp_add.shown,
+          "neither box, nor Compare, over them")
+    ys = [(c.y, c.y + c.h) for c in shown(ui).children.values()
+          if c.path in ("part_icon_frame", "entry_line", "spot_track", "entry_rule")]
+    check(all(a[1] <= b_[0] for a, b_ in zip(ys, ys[1:])), "nothing covers what is under it: %s" % ys)
+    icon = [c.y for c in shown(ui).children.values() if c.path == "entry_icon"]
+    check(len(icon) == 2, "an icon each: %s" % icon)
+    lua.execute("TRK.nobody = true")
+    err = click(ui, "trk_search_2")
+    ui.Update(ui)
+    b = said(ui)
+    check(err is None and list(trk.log.values()) == ["search wpn_pm"] and b.count(note) == 1
+          and b.index(note) > b.index(want[6]), "a search for the second that finds nobody says so under it: %s %s" % (err, b))
+    lua.execute("TRK.nobody = nil")
+    ui.wpn_list.sel = 1
+    ui.cb.wpn_list()
+    check(ui.sec == "wpn_pm" and "Where to find:" in texts_of(shown(ui)), "a gun clicked opens its page: %s" % ui.sec)
+    pick(ui, "t:")
+    check(ui.sec is None and [x[1] for x in said(ui)].count("Stop tracking") == 2, "the row clicked again shows them all")
+    err = click(ui, "trk_stop_1")
+    ui.Update(ui)
+    names = [r.name.text for r in ui.wpn_list["items"].values()]
+    check(err is None and list(trk.log.values())[-1] == "untrack wpn_fort" and names == ["PM"]
+          and ui.cat_rows["t:"].count.text == "1/2" and ("part_name", "Fort-17", "heading") not in said(ui),
+          "the first one's Stop tracking drops it, off the list, the page and the count: %s %s" % (err, names))
+    ui.wpn_list.sel = 0
+    ui.cb.wpn_list()
+    ui.detail.scroll = 400
+    err = click(ui, "spot_track")
+    ui.Update(ui)
+    ui.Update(ui)
+    b = said(ui)
+    check(err is None and ui.sec is None and ui.detail.scroll == 0 and ui.cat_rows["t:"].count.text == "0/2"
+          and b == [("entry_heading", "Last spotted:", None), ("entry_line", S["st_arsenal_tracked_none"] % "2", None),
+                    ("entry_line", counts(0, 1), "dim")],
+          "the last one stopped on its own page: back to a line that says how to track one: %s %s" % (err, b))
+    ui = m.get_ui()
+    ui.Update(ui)
+    check(ui.cat == "t:" and ui.sec is None, "opened again, the page is where it was left: %s" % ui.cat)
+    pick(ui, "pistols")
+    check(ui.show_box.shown and ui.sort_box.shown and ui.sort_dir.shown and ui.cat == "pistols",
+          "a category has its boxes back")
+    show_only(ui, "all")
+    ui.cb.sort_dir()
+    ui.by_faction_check.checked = True
+    ui.cb.by_faction()
+    check(ui.cat_list["items"][1].key == "t:", "by faction, the tracked guns' row is first too")
+    ui.by_faction_check.checked = False
+    ui.cb.by_faction()
     lua.execute("arsenal_tracking, TRK = nil, nil")
     print("\n%d failed" % len(fails))
     return 1 if fails else 0

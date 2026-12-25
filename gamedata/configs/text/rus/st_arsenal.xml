@@ -942,6 +942,12 @@
 	<string id="st_arsenal_untrack">
 		<text>Не отслеживать</text>
 	</string>
+	<string id="st_arsenal_tracked">
+		<text>На примете</text>
+	</string>
+	<string id="st_arsenal_tracked_none">
+		<text>Вы не отслеживаете ни одного ствола. Нажмите «Отслеживать» на странице ствола (не больше %s), и вести о том, у кого его видели, появятся здесь.</text>
+	</string>
 	<string id="st_arsenal_search">
 		<text>Поиск (%s)</text>
 	</string>
