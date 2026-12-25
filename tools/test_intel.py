@@ -3,7 +3,7 @@ what the player comes to know: his faction's gear from the start, kills and thei
 (their owner's faction or one it is allied with or at war with, up to his rank; encrypted ones
 when decrypted; rare ones with specs), bodies, stashes and traders' stock as their windows show
 them (a trader's as the window lists it, a stash looked into again as it fills, never a box of
-the player's own, a companion's pack), talks, a technician's special guns (and the MCM option that
+the player's own, a companion's pack), talks, a technician's special gear (and the MCM option that
 turns that talk off), the news, the jailbreak, saving and regrouping (keys that are one model now,
 together).
 
@@ -156,6 +156,7 @@ arsenal_data = {
     RANKS = { "novice", "trainee", "experienced", "professional", "veteran", "expert", "master", "legend" },
     CATEGORIES = { "pistols", "smgs", "rifles", "snipers", "melee", "medium", "heavy", "helmets", "ammo" },
     ARMOR = { medium = true, heavy = true, helmets = true },
+    ATTACHMENTS = { scopes = true, suppressors = true, accessories = true },
 }
 function arsenal_data.entry_for(sec) return M[COMBO[sec] or sec] end
 arsenal_data.mounted_addons = arsenal_data_mounted
@@ -184,7 +185,7 @@ function arsenal_data.special(sec) return sec == "wpn_special" end
 FOUND = {}
 arsenal_collection = { entry_found = function(e) return FOUND[e.sec] end }
 JAIL = false
--- MCM > Arsenal > Paid word of special guns, on unless a test turns it off
+-- MCM > Arsenal > Paid word of special gear, on unless a test turns it off
 GUNSMITH = true
 -- tell is Arsenal's one way to the PDA (arsenal_mcm), on here; test_mcm.py silences it
 arsenal_mcm = { jailbreak = function() return JAIL end, gunsmith = function() return GUNSMITH end,
@@ -265,6 +266,8 @@ MUTANTS = {
     "tally_step": ("    if t.kills % TALLY == 0 then", "    if false then"),
     "tally_rank": ("                if i <= top and g.ranks[r] and not low then low = r end", "                if g.ranks[r] and not low then low = r end"),
     "study_at": ("    if t.kills >= STUDY then", "    if false then"),
+    "study_attachments": ("                if not (e and arsenal_data.ATTACHMENTS[e.cat]) then st.studied[k] = true end",
+                          "                st.studied[k] = true"),
     "pda_once": ("    if mark == who or mark == true then return end", "    if false then return end"),
     "pda_mark_any_owner": ("    if mark == who or mark == true then return end", "    if mark then return end"),
     "pda_test_build_marks": ("    if mark == who or mark == true then return end", "    if mark == who then return end"),
@@ -354,7 +357,7 @@ MUTANTS = {
     "pay_npc_unpaid": ("    npc:give_money(price)\n", ""),
     "pay_no_news": ('    news_manager.relocate_money(db.actor, "out", price)\n', ""),
     "gunsmith_full": ("    local ways = { gunsmith = true }", "    local ways = {}"),
-    # MCM > Arsenal > Paid word of special guns
+    # MCM > Arsenal > Paid word of special gear
     "gunsmith_option_ignored": ("    if not willing(npc) or not sells_word() then return false end",
                                 "    if not willing(npc) then return false end"),
     "gunsmith_option_hides_rumor": ("    if not willing(npc) or se_load_var(npc:id(), npc:name(), TALKED) == day() then return false end",
@@ -522,6 +525,11 @@ def main():
         run(lambda: cb.npc_on_death_callback(g.person(103, "monolith", "novice", lua.table_from([])), g.db.actor))
     check("wpn_mono" in studied() and "mono_suit" in studied() and "wpn_free" not in studied(),
           "at %d kills, the gear known of them is studied: %s" % (m.STUDY, studied()))
+    check("kobra" in known() and "kobra" not in studied() and not m.studied(M.kobra),
+          "but not what goes on their guns, which only finding one studies: %s" % studied())
+    g.FOUND.kobra = True
+    check(m.studied(M.kobra), "and finding one does")
+    g.FOUND.kobra = None
 
     # a trader, technician or medic (dont_keep_items, in his logic or his spawn ini): death_manager
     # releases all he had as he dies, before the kill is heard of; that stock is not what his
@@ -942,7 +950,7 @@ def main():
     said = run(lambda: m.rumor_text(g.db.actor, trader))
     check(both == (True, True) and rich is True and named(said),
           "and the offer checked first: %s %r %r" % (both, rich, said))
-    # MCM > Arsenal > Paid word of special guns, off: the trader offers no word of a special gun,
+    # MCM > Arsenal > Paid word of special gear, off: the trader offers no word of a special piece,
     # and still talks of gear for free; on again, the offer is back. An Arsenal MCM without the
     # option keeps the offer
     m.reset()

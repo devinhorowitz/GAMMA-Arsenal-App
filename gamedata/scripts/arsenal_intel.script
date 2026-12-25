@@ -7,7 +7,7 @@
     its new-game kit offers. He learns the rest as he plays:
       - a fighter he kills: the gun and suit he had, what was on the gun, and who carries them
         (faction and rank); every TALLY kills of a faction bring word of more of its gear, and
-        at STUDY kills the gear he knows it by is studied
+        at STUDY kills the guns and suits he knows it by are studied
       - a fighter he identifies with Immersive Identification, who lives: the gun he holds (in
         plain sight, whatever the tag's lines show), and who carries it
       - a body, stash or trader's stock he opens: what its window shows of it, what is on its
@@ -19,8 +19,8 @@
         carries specs too
       - a talk: anyone willing passes on one thing his faction, an ally or an enemy carries, up
         to his own rank, once a day; an expert, master or legend knows its specs; a technician
-        or trader sells word of a special gun (one no ordinary fighter carries, arsenal_data.special),
-        unless the player turned that talk off in MCM
+        or trader sells word of a special piece (a gun, knife, suit or helmet no ordinary fighter
+        has, arsenal_data.special), unless the player turned that talk off in MCM
     What goes on a gun (an attachment) is learned only first-hand, from what he finds, kills
     and opens: a PDA's package and a talk tell of guns and suits (arsenal_data.faction_gear).
     A model is studied once the player handles one (it enters his inventory), or from the specs
@@ -56,7 +56,7 @@ local scheduled = false
 -- What a talk picked, per npc id, apart for each of the two: a trader or technician has both,
 -- and the game checks both before the player picks one
 local rumors = {}      -- npc id -> the word he has: { g = gear, f = its faction, specs }
-local offers = {}      -- npc id -> the special gun he sells word of: { e, price, told }
+local offers = {}      -- npc id -> the special piece he sells word of: { e, price, told }
 
 -- whether the jailbreak is on: everything listed and shown
 function jailbroken()
@@ -530,7 +530,11 @@ local function on_kill(victim, who)
     end
     if t.kills >= STUDY then
         for k, fc in pairs(st.facts) do
-            if (fc.carried and fc.carried[f]) or (fc.worn and fc.worn[f]) then st.studied[k] = true end
+            if (fc.carried and fc.carried[f]) or (fc.worn and fc.worn[f]) then
+                local e = model(k)
+                -- what goes on a gun is studied only by finding one
+                if not (e and arsenal_data.ATTACHMENTS[e.cat]) then st.studied[k] = true end
+            end
         end
     end
 end
@@ -806,14 +810,14 @@ function rumor_told(a, b)
     end
 end
 
--- the price of a technician's word on a special gun: a tenth of its price, in hundreds, at
+-- the price of a technician's word on a special piece: a tenth of its price, in hundreds, at
 -- least a thousand
 local function price_of(e)
     local c = ini_sys:r_float_ex(e.sec, "cost") or 10000
     return math.max(1000, math.floor(c / 1000 + 0.5) * 100)
 end
 
--- whether the paid talk is on (MCM > Arsenal > Paid word of special guns); on without MCM. The
+-- whether the paid talk is on (MCM > Arsenal > Paid word of special gear); on without MCM. The
 -- free talk (rumor_ok) asks willing() only, so turning this off leaves it alone
 local function sells_word()
     return not (arsenal_mcm and arsenal_mcm.gunsmith and arsenal_mcm.gunsmith() == false)
@@ -828,7 +832,7 @@ local function offer_of(npc)
     return t
 end
 
--- a technician or trader: word of a special gun the player has not heard of
+-- a technician or trader: word of a special piece the player has not heard of
 function gunsmith_ok(a, b)
     local npc = npc_of(a, b)
     if not willing(npc) or not sells_word() then return false end
