@@ -1020,4 +1020,10 @@
 	<string id="ui_mcm_lst_arsenal_spot_precise">
 		<text>Precise</text>
 	</string>
+	<string id="ui_mcm_arsenal_map_marks">
+		<text>Last spotted: mark on the map</text>
+	</string>
+	<string id="ui_mcm_arsenal_map_marks_desc">
+		<text>Marks on the PDA map the camp where each gun you track was last spotted. Hover the marker for the sighting. Hints name no camp, so they put no marker there.</text>
+	</string>
 </string_table>

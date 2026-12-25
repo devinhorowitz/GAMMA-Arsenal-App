@@ -122,7 +122,7 @@ ui_arsenal_workbench = { get_ui = function() return "workbench page" end, flat_w
 ui_arsenal_compare = { get_ui = function() return "compare page" end, flat_window = function() end }
 arsenal_workbench = { plannable = function() return true end }
 -- the PDA's own sections, below every wrap
-pda = { set_active_subdialog = function(section) return "pda:" .. section end }
+pda = { set_active_subdialog = function(section) return "pda:" .. section .. (MAPPED and MAPPED > 0 and "+map" or "") end }
 """
 
 MUTANTS = {
@@ -167,6 +167,8 @@ MUTANTS = {
     "section_fixed": ("    return tab_section or PAGES.catalog.tab", "    return PAGES.catalog.tab"),
     "open_ignores_tab": ('page == "catalog" and catalog_section() or PAGES[page].tab', "PAGES[page].tab"),
     "back_always": ("    return z_arsenal_mac.has_tile() == true", "    return true"),
+    "map_never": ("        if arsenal_map then arsenal_map.refresh() end\n", ""),
+    "map_required": ("if arsenal_map then arsenal_map.refresh() end", "arsenal_map.refresh()"),
     "router_no_catalog": ('(section == PAGES.catalog.tab and "catalog") or ', ""),
 }
 
@@ -235,6 +237,14 @@ def main():
             return
         fn()
     last = lambda g: g.opened[len(g.opened)] if len(g.opened) else None
+
+    # the markers on the PDA's map are brought up to date before the section that shows them
+    lua, g, pages, tile, seen = game()
+    bare = attempt(g.pda.set_active_subdialog, "eptTasks")
+    lua.execute("MAPPED = 0; arsenal_map = { refresh = function() MAPPED = MAPPED + 1 end }")
+    got = attempt(g.pda.set_active_subdialog, "eptTasks")
+    check(bare == "pda:eptTasks" and got == "pda:eptTasks+map" and g.MAPPED == 1,
+          "the PDA's map section: its markers first, once: %s %s" % (bare, got))
 
     # MAC and the option off: the tile, no tab, now or later
     lua, g, pages, tile, seen = game()

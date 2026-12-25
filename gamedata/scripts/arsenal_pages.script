@@ -16,7 +16,9 @@
     The sections are claimed here by wrapping pda.set_active_subdialog as MAC wraps it (Seasons of
     the Zone's two pages do the same); every other section passes down untouched, and either wrap
     order works. The catalog's own section stays claimed, for its tile and other mods' calls. A
-    page that fails to build is logged and comes back empty, so the PDA stays up.
+    page that fails to build is logged and comes back empty, so the PDA stays up. The engine asks
+    for a section each time the PDA opens too, so the markers on its map (arsenal_map) are brought
+    up to date here.
 --]]
 
 PAGES = {
@@ -191,6 +193,7 @@ local function route()
         if page then
             return page_ui(page)
         end
+        if arsenal_map then arsenal_map.refresh() end
         return orig(section, ...)
     end
     wrapped = true

@@ -1,4 +1,4 @@
-"""Arsenal's marks, textures/ui/arsenal/ui_marks.dds: a 128x64 atlas in white, which the script
+"""Arsenal's marks, textures/ui/arsenal/ui_marks.dds: a 128x128 atlas in white, which the script
 tints (textures_descr/ui_arsenal.xml names the parts):
 
 - arsenal_glow (0,0, 128x20): a new list row's glow. Even over the left half, where the name
@@ -8,6 +8,9 @@ tints (textures_descr/ui_arsenal.xml names the parts):
   rim, so the tint reads as a raised button.
 - arsenal_jailbreak (96,24, 32x32): the footer's jailbreak lamp, an open padlock (the shackle's
   right leg clear of the body) over a soft round glow, so the tint reads as a lit lamp.
+- arsenal_spot (0,64, 42x42): the PDA map's marker of a tracked gun's sighting, a crosshair: a
+  ring, four ticks across it and a dot, over a dark edge that keeps it clear of the map. Twice
+  the size it shows at.
 
     make_marks.py OUT.dds [PREVIEW.png]
 """
@@ -24,6 +27,7 @@ SS = 8                      # supersampling for the badges' edges
 BADGES = ((0, 20), (24, 28), (56, 36))
 BADGE_Y, BADGE_H = 32, 20
 JAIL_X, JAIL_Y, JAIL = 96, 24, 32
+SPOT_X, SPOT_Y, SPOT = 0, 64, 42
 
 
 def glow(w=128, h=20):
@@ -73,12 +77,32 @@ def padlock(n=JAIL):
     return big.resize((n, n), Image.LANCZOS)
 
 
+def crosshair(n=SPOT):
+    big = Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    c = n * SS / 2
+    # each shape twice: the dark edge, `e` wider all round, then the white
+    for e, col in ((2.2, (24, 24, 24, 210)), (0, (255, 255, 255, 255))):
+        def px(v):
+            return v * SS
+        d.ellipse((c - px(13 + e), c - px(13 + e), c + px(13 + e), c + px(13 + e)), outline=col, width=int(px(3.4 + 2 * e)))
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            x0, x1 = sorted((c + dx * px(7.5 - e), c + dx * px(18.3 + e)))
+            y0, y1 = sorted((c + dy * px(7.5 - e), c + dy * px(18.3 + e)))
+            w = px(1.7 + e)
+            d.rectangle((x0 - (w if dx == 0 else 0), y0 - (w if dy == 0 else 0),
+                         x1 + (w if dx == 0 else 0), y1 + (w if dy == 0 else 0)), fill=col)
+        d.ellipse((c - px(2.6 + e), c - px(2.6 + e), c + px(2.6 + e), c + px(2.6 + e)), fill=col)
+    return big.resize((n, n), Image.LANCZOS)
+
+
 def atlas():
-    img = Image.new("RGBA", (128, 64), (255, 255, 255, 0))
+    img = Image.new("RGBA", (128, 128), (255, 255, 255, 0))
     img.alpha_composite(glow(), (0, 0))
     for x, w in BADGES:
         img.alpha_composite(pill(w), (x, BADGE_Y))
     img.alpha_composite(padlock(), (JAIL_X, JAIL_Y))
+    img.alpha_composite(crosshair(), (SPOT_X, SPOT_Y))
     return img
 
 
@@ -101,6 +125,8 @@ def main():
         for x, w in BADGES:
             bg.alpha_composite(tinted(img.crop((x, BADGE_Y, x + w, BADGE_Y + BADGE_H)), (200, 36, 30)), (10 + x * 2, 70))
         bg.alpha_composite(tinted(img.crop((JAIL_X, JAIL_Y, JAIL_X + JAIL, JAIL_Y + JAIL)), (238, 155, 23)), (240, 66))
+        spot = tinted(img.crop((SPOT_X, SPOT_Y, SPOT_X + SPOT, SPOT_Y + SPOT)), (238, 155, 23))
+        bg.alpha_composite(spot.resize((21, 21), Image.BILINEAR), (270, 44))
         bg.resize((900, 330), Image.NEAREST).save(sys.argv[2])
     print("marks ->", out)
 

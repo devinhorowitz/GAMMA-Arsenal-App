@@ -364,6 +364,11 @@ MUTANTS = {
     "dxml_unguarded": ('        guarded("DXML " .. tostring(name), edit, name, xml)', "        edit(name, xml)"),
     "talks_unguarded": ('        guarded("the talks", add_talks, character_id, list)', "        add_talks(character_id, list)"),
     "guard_every_time": ("    if not ok and not said[tostring(err)] then", "    if not ok then"),
+    "dxml_spot_twice": ('if #xml:query("arsenal_spotted") == 0 then', "if true then"),
+    "dxml_spot_one_file": (r'"^ui[\\/]map_spots[_%d]*%.xml$"', r'"^ui[\\/]map_spots%.xml$"'),
+    "dxml_spot_any_file": (r'"^ui[\\/]map_spots[_%d]*%.xml$"', r'"^ui[\\/]map_spots'+'"'),
+    "dxml_spot_name": ('<level_map spot="arsenal_spotted_spot"/>', '<level_map spot="arsenal_spot"/>'),
+    "dxml_spot_texture": (">arsenal_spot</texture>", ">arsenal_spotted</texture>"),
     "talks_twice": ('    if not list:has("arsenal_rumor") then list:add("arsenal_rumor") end', '    list:add("arsenal_rumor")'),
     "talks_gunsmith_anyone": ("        if list:has(d) then", "        if true then"),
 }
@@ -374,7 +379,8 @@ PAGES_MUTANTS = {"router_all", "router_unsafe", "router_no_compare", "router_no_
                  "fe_guard_unlocalized",
                  "fe_storm", "fe_sarcophagus", "fe_jam", "fe_jam_free", "fe_fail_closed", "fe_warn_every",
                  "fe_secret_switch", "fe_jam_switch"}
-MODXML_MUTANTS = {"dxml_old_names", "dxml_any_file", "dxml_no_caption", "dxml_dup", "dxml_dialogs_twice", "dxml_unguarded",
+MODXML_MUTANTS = {"dxml_spot_twice", "dxml_spot_one_file", "dxml_spot_any_file", "dxml_spot_name", "dxml_spot_texture",
+                  "dxml_old_names", "dxml_any_file", "dxml_no_caption", "dxml_dup", "dxml_dialogs_twice", "dxml_unguarded",
                   "dxml_visible_caption",
                   "talks_unguarded", "guard_every_time", "talks_twice", "talks_gunsmith_anyone"}
 
@@ -424,9 +430,14 @@ function make_xml(has_tab, has_caption, buttons)
         if id then return (self.tab and self.tab.buttons[id]) and { {} } or {} end
         local d = sel:match("^dialog%[id=(.-)%]$")
         if d then return self.dialogs[d] and { {} } or {} end
+        if sel == "arsenal_spotted" then return self.spots and { {} } or {} end
         error("query: " .. sel)
     end
     function x:insertFromXMLString(s, parent)
+        if s:find("^%s*<arsenal_spotted>") then
+            self.spots = (self.spots or "") .. s
+            return
+        end
         if s:find("^%s*<dialog") then
             for d in s:gmatch('<dialog id="([%w_]+)"') do
                 self.dialogs[d] = true
@@ -1129,6 +1140,25 @@ pda = { set_active_subdialog = function(section, a, b) ORIG_CALLS[#ORIG_CALLS + 
     read("gameplay\\dialogs.xml", x)
     check(sorted(x.inserted.values()) == ["arsenal_gunsmith", "arsenal_rumor"], "the talks go into the dialogs once: %s"
           % sorted(x.inserted.values()))
+    # the map marker's spot type (arsenal_map), once in each map_spots file the game may read: the
+    # type arsenal_map adds, whose spot is there under the name it gives, with a texture Arsenal has
+    got = {}
+    for name in ("ui\\map_spots.xml", "ui\\map_spots_16.xml", "ui/map_spots_21.xml", "ui\\map_spots_relations.xml", "ui\\pda_16.xml"):
+        x = g.make_xml(False, False)
+        read(name, x)
+        read(name, x)
+        got[name] = x.spots
+    spots = [v for v in got.values() if v]
+    check([k for k, v in got.items() if v] == ["ui\\map_spots.xml", "ui\\map_spots_16.xml", "ui/map_spots_21.xml"]
+          and len(set(spots)) == 1, "the marker's spot type goes into the map_spots files: %s" % sorted(got))
+    root = ET.fromstring("<w>%s</w>" % spots[0])
+    kind = re.search(r'(?m)^SPOT = "(\w+)"', io.open(os.path.join(GD, "scripts", "arsenal_map.script"), encoding="latin-1").read()).group(1)
+    shows = root.find(kind + "/level_map").get("spot") if len(root) == 2 else None
+    tex = root.find(shows + "/texture").text if shows and root.find(shows) is not None else None
+    atlas = io.open(os.path.join(GD, "configs", "ui", "textures_descr", "ui_arsenal.xml"), encoding="cp1251").read()
+    check(len(root) == 2 and root.find(kind + "/mini_map") is None and 'id="%s"' % tex in atlas,
+          "once each: %s, on the PDA's map only, shown by %s with %s" % (kind, shows, tex))
+
     # an edit that fails is caught (DXML calls every mod's in turn, unguarded: an error would skip
     # the rest) and logged once
     lua.execute("function BAD_XML(x) x.query = function() error('broken layout') end; return x end")

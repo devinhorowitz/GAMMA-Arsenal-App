@@ -150,6 +150,10 @@ MUTANTS = {
     "spot_dropped": ('            { id = "spotted", type = "radio_h", val = 2, def = 2,\n'
                      '              content = { { 1, "arsenal_spot_hints" }, { 2, "arsenal_spot_standard" }, '
                      '{ 3, "arsenal_spot_precise" } } },\n', ""),
+    "marks_def": ('{ id = "map_marks", type = "check", val = 1, def = true }', '{ id = "map_marks", type = "check", val = 1 }'),
+    "marks_unset_off": ('pcall(opt, "arsenal/map_marks")\n    return not (ok and v == false)', 'pcall(opt, "arsenal/map_marks")\n    return ok and v == true'),
+    "marks_stuck": ('pcall(opt, "arsenal/map_marks")\n    return not (ok and v == false)', 'pcall(opt, "arsenal/map_marks")\n    return true'),
+    "marks_unguarded": ('ok, v = pcall(opt, "arsenal/map_marks")', 'ok, v = true, opt("arsenal/map_marks")'),
     "spot_range": ("return (v and v >= 1 and v <= 3) and v or 2", "return v or 2"),
     "spot_unset_hints": ("return (v and v >= 1 and v <= 3) and v or 2", "return (v and v >= 1 and v <= 3) and v or 1"),
     "spot_unguarded": ('    local ok, v = pcall(opt, "arsenal/spotted")', '    local ok, v = true, opt("arsenal/spotted")'),
@@ -261,6 +265,23 @@ def main():
     check(broken == 2, "and standard when MCM fails to answer: %s" % broken)
     g.ui_mcm = mcm
     g.options["arsenal/spotted"] = None
+
+    # "Last spotted: mark on the map" (arsenal_map): a check box, on by default
+    marks = [o for o in opts.gr.values() if o.id == "map_marks"]
+    check(len(marks) == 1 and marks[0].type == "check" and marks[0]["def"] is True,
+          "the map's markers are a check box, on by default (true, not nil)")
+    got = [m.map_marks()]
+    for v in (False, True):
+        g.options["arsenal/map_marks"] = v
+        got.append(m.map_marks())
+    g.ui_mcm = lua.eval("{ get = function() error('MCM broke') end }")
+    try:
+        got.append(m.map_marks())
+    except L.LuaError as e:
+        got.append("error: %s" % str(e).splitlines()[0])
+    g.ui_mcm = mcm
+    g.options["arsenal/map_marks"] = None
+    check(got == [True, False, True, True], "on while unset, off, on, and on when MCM fails to answer: %s" % got)
 
     # "Arsenal tab in the PDA": offered only where there is a choice, with MAC and Modded Exes' tab
     # registry both (without MAC the tab is there anyway, without the registry the tile), after the

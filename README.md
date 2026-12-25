@@ -124,6 +124,10 @@ and how long ago that was. The page keeps the last three sightings of each.
 sightings, **Stop tracking** and **Search**. Click a gun in the middle list for its own page, and
 **Tracked** again to come back.
 
+The **PDA map** marks the camp where each gun you track was last spotted, with an orange
+crosshair; hover it for the sighting. The marker stays at the camp and doesn't follow the fighter.
+**MCM > Arsenal > Last spotted: mark on the map** turns the markers off.
+
 - **PDAs you find** tell what their owners saw, and so does **the rumor talk**. A witness knows
   of fighters on his own level, or of his own faction.
 - **A network search** asks the whole Zone; **Search** on a tracked gun's page spends one. You
@@ -134,7 +138,7 @@ sightings, **Stop tracking** and **Search**. Click a gun in the middle list for 
 A sighting is a real fighter who had the gun when you heard of him. Arsenal never makes or moves
 one for you, so he may walk on, sell it or die before you get there. **MCM > Arsenal > Last
 spotted: detail** sets how much a sighting tells: **Hints** (his faction and level), **Standard**,
-or **Precise** (also where he is now).
+or **Precise** (also where he is now). Hints name no camp, so they put no marker on the map.
 
 ## Workbench
 
@@ -309,7 +313,8 @@ picked, it works whatever else you hold.
   story characters carry what, and which trade configs NPCs use. A script cannot read those
   files while the game runs, so this reads them from the install (through `gamecfg.py`, Mod
   Organizer 2's file system and the DLTX loader). Run it after GAMMA changes its character files.
-- `make_tile.py` and `make_marks.py` draw the launcher tile, and the glow, badges and padlock.
+- `make_tile.py` and `make_marks.py` draw the launcher tile, and the glow, badges, padlock and
+  map marker.
 
 ## For other mods
 
