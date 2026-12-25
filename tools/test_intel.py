@@ -338,7 +338,7 @@ MUTANTS = {
                       "    local t = mine(offers, npc_of(a, b))\n    return t ~= nil and db.actor:money() >= t.price"),
     "pay_stale": ("    local t = offer_of(npc)\n    if not t then return end\n    pay(npc, t.price)",
                   "    local t = mine(offers, npc)\n    if not t then return end\n    pay(npc, t.price)"),
-    "rumor_stale": ("    if t and t.g and heard_of(t.g.e) then t = nil end\n", ""),
+    "rumor_stale": ("    if t and (t.spot or heard_of(t.g.e)) then t = nil end", "    if t and t.spot then t = nil end"),
     "picks_any_owner": ("    if t and t.who ~= whose(npc) then return nil end\n", ""),
     # a gun the player has had (his collection) is no news, nor word to pass on or sell
     "owned_news": ("    local owned = new and had(e)\n", "    local owned = false\n"),
@@ -420,6 +420,7 @@ MUTANTS = {
     "tag_uncounted": ('    tracking("on_tag", id, npc:character_name())\n', ""),
     "tag_anonymous": ('tracking("on_tag", id, npc:character_name())', 'tracking("on_tag")'),
     "rumor_no_spot": ("        if w then\n            t = { spot = w, who = whose(npc) }", "        if false then\n            t = { spot = w, who = whose(npc) }"),
+    "rumor_spot_kept": ("    if t and (t.spot or heard_of(t.g.e)) then t = nil end", "    if t and t.g and heard_of(t.g.e) then t = nil end"),
     "rumor_spot_text": ('    if t and t.spot then return tracking("rumor_text", t.spot)', '    if false then return tracking("rumor_text", t.spot)'),
     "told_reveals": ('    if t and t.spot then\n        tracking("told", t.spot)', '    if false then\n        tracking("told", t.spot)'),
     "tracking_unguarded": ("    local ok, a = pcall(t[fn], ...)", "    local ok, a = true, t[fn](...)"),
@@ -1288,7 +1289,15 @@ st.facts[late] = { carried = { monolith = { veteran = true }, dolg = { legend = 
           and known() == before,
           "a talk: a sighting of a tracked gun instead of a rumor, asked by his faction, rank and level, told, "
           "nothing learned besides: %s %s" % (said, trk()))
+    sp = g.person(973, "freedom", "veteran")
+    run(lambda: m.rumor_ok(g.db.actor, sp))
+    lua.execute('WORD = { k = "wpn_army", c = { id = 2 } }')
+    said = (run(lambda: m.rumor_ok(g.db.actor, sp)), run(lambda: m.rumor_text(g.db.actor, sp)))
     g.WORD = None
+    later = (run(lambda: m.rumor_ok(g.db.actor, sp)), run(lambda: m.rumor_text(g.db.actor, sp)))
+    check(said == (True, "Saw one: wpn_army") and later[0] is True and not str(later[1]).startswith("Saw one"),
+          "his talk opened again later: the sighting is taken anew, or a rumor told with none to give: %s %s"
+          % (said, later))
     sp = g.person(971, "dolg", "veteran")
     said = (run(lambda: m.rumor_ok(g.db.actor, sp)), run(lambda: m.rumor_text(g.db.actor, sp)))
     run(lambda: m.rumor_told(g.db.actor, sp))

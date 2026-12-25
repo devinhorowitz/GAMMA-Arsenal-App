@@ -769,12 +769,13 @@ end
 -- have told, the player may have heard of since he picked it (from another, or by finding one):
 -- then he picks again, so the day's talk is never spent on nothing new. One who could know of a
 -- fighter with a gun the player tracks (arsenal_tracking: on his level, or of his faction) tells
--- that instead, a sighting (`spot`).
+-- that instead, a sighting (`spot`), and picks that anew each time his talk opens: one kept from
+-- an earlier talk could be days old, of a man long gone or a gun no longer tracked.
 function rumor_ok(a, b)
     local npc = npc_of(a, b)
     if not willing(npc) or se_load_var(npc:id(), npc:name(), TALKED) == day() then return false end
     local t = mine(rumors, npc)
-    if t and t.g and heard_of(t.g.e) then t = nil end
+    if t and (t.spot or heard_of(t.g.e)) then t = nil end
     if not t then
         local rank = ranks.get_obj_rank_name(npc)
         local w = tracking("word_for", { faction = npc:character_community(), rank = rank, lvl = level.name() })
