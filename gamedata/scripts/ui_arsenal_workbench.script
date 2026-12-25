@@ -929,7 +929,7 @@ end
 -- the way in
 ---------------------------------------------------------------------------------------------
 
--- the page, for the PDA's section (arsenal_pages); shows what open_on asked for, if anything
+-- the page, for the PDA's section (arsenal_pages); shows what show_next asked for, if anything
 function get_ui()
     SINGLETON = SINGLETON or WorkbenchPDA()
     local want = pending

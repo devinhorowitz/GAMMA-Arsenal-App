@@ -1,6 +1,7 @@
 --[[
-    Arsenal data: every weapon of the running game, read from its own configs (system.ltx and
-    all it includes, after DLTX), so the catalog matches whatever mod list the player has.
+    Arsenal data: every gun, round, attachment, suit and helmet of the running game, read from
+    its own configs (system.ltx and all it includes, after DLTX), so the catalog matches
+    whatever mod list the player has.
 
     A weapon is listed when its kind is a weapon kind (or its class is WP_KNIFE), it is its own
     parent_section (a scope or silencer combination names the gun it was made from), and it
@@ -70,7 +71,6 @@ function is_helmet(sec)
     return ini_sys:r_string_ex(sec, "class") == "E_HLMET" or ini_sys:r_string_ex(sec, "kind") == "o_helmet"
 end
 
--- the category a section is listed under, or nil
 -- the rounds the catalog's guns fire: their ammo_class, and their grenade_class when they take
 -- a launcher. Those are the ammo the catalog lists; a cartridge part, a helicopter's or a
 -- device's rounds, or a knife's stand-in ammo is not.
@@ -131,7 +131,8 @@ local function gather_gear()
     return gear
 end
 
--- `later`: a round is not judged, only told (nil, true)
+-- the category a section is listed under, or nil; `later`: a round is not judged, only told
+-- (nil, true)
 function category_of(sec, later)
     if SKIP[sec] or sec:find("^mp_") or sec:find("^animation_") then return nil end
     -- whatever is listed has an icon; most sections have none, and need no other read
@@ -801,12 +802,6 @@ local function shorter(a, b)
     return a < b
 end
 
--- Build the catalog once per game (the configs do not change while it runs). An entry is one
--- gun model, all sections of one name in one category:
---     { sec = its first variant's section, cat, name, variants = { variant, ... } }
--- and a variant is the sections of that name that play the same, named by the shortest:
---     { sec, name = the name with its tags ("SKS (350 RPM)"), members = { section, ... }, entry }
--- A model's variants are sorted by name; a model of one variant has the plain name.
 -- the kinds a gun's attachments come in (attachments), and the category each goes under
 local ADDON_KINDS = { "scopes", "lasers", "kits", "suppressors", "launchers" }
 local ADDON_CAT = { scopes = "scopes", suppressors = "suppressors", lasers = "accessories", kits = "accessories",
@@ -864,6 +859,12 @@ local function gather_addons()
     return out
 end
 
+-- Build the catalog once per game (the configs do not change while it runs). An entry is one
+-- gun model, all sections of one name in one category:
+--     { sec = its first variant's section, cat, name, variants = { variant, ... } }
+-- and a variant is the sections of that name that play the same, named by the shortest:
+--     { sec, name = the name with its tags ("SKS (350 RPM)"), members = { section, ... }, entry }
+-- A model's variants are sorted by name; a model of one variant has the plain name.
 function build()
     if by_var then return end
     by_var, by_cat, total = {}, {}, 0
@@ -1926,14 +1927,8 @@ function rank_at(value)
     return r[#r - (#r % 2 == 0 and 1 or 0)]
 end
 
--- How a fighter's suit or helmet drops, as GAMMA decides when his body is first searched
--- (death_manager.validate_drop, wrapped by outfit_drop_mcm): its chance by repair type (MCM),
--- the item's own roll in validate_drop (a rare suit's, the Spartan helmet's), and, with
--- progressive drops, the player's rank it needs (cost below the outfit_drop_settings line in
--- death_outfits.ltx: rank times its multiplier plus its start; GAMMA's helmet multiplier never
--- applies, its check reads kind as a number):
---     { chance = percent, rank = the rating it needs, or nil }, or { off = true } when this
--- economy drops none
+-- what armor_drop multiplies by where validate_drop can't be asked (kept_share gives nil): half for
+-- these, RARE for death_manager's rare suits
 local HALF = { helm_spartan = true }
 local RARE = 0.15
 
@@ -1985,6 +1980,14 @@ local function kept_share(sec)
     return share
 end
 
+-- How a fighter's suit or helmet drops, as GAMMA decides when his body is first searched
+-- (death_manager.validate_drop, wrapped by outfit_drop_mcm): its chance by repair type (MCM),
+-- the item's own roll in validate_drop (a rare suit's, the Spartan helmet's), and, with
+-- progressive drops, the player's rank it needs (cost below the outfit_drop_settings line in
+-- death_outfits.ltx: rank times its multiplier plus its start; GAMMA's helmet multiplier never
+-- applies, its check reads kind as a number):
+--     { chance = percent, rank = the rating it needs, or nil }, or { off = true } when this
+-- economy drops none
 function armor_drop(sec)
     local ok, mode = pcall(function() return game_difficulties.get_eco_factor("outfit_drops") end)
     mode = ok and tonumber(mode) or 2
@@ -3116,9 +3119,8 @@ function penetration(sec)
     return out
 end
 
--- Outfits Affect Movespeed's get_outfit_speed: the item's line in outfit_speed.ltx [speed], 1
--- for one it does not list
-local speeds
+local speeds    -- item section -> its speed, read once (standin_outfit_speed)
+
 -- Carry weight: a live suit's is the engine's float32 with its upgrades in, which a section read
 -- (utils_item.get_outfit_property) misses both of; the card shows it to a tenth, so 5.3 kg reads
 -- 5.4
@@ -3130,6 +3132,8 @@ function standin_outfit_property(obj, sec, name, def)
     return utils_item.get_outfit_property(obj, sec, name, def)
 end
 
+-- Outfits Affect Movespeed's get_outfit_speed: the item's line in outfit_speed.ltx [speed], 1
+-- for one it does not list
 function standin_outfit_speed(obj, sec)
     if not speeds then
         speeds = {}
@@ -3304,8 +3308,7 @@ function armor_max(sec, stat)
     return math.max(base, f(p, gr) or base), base
 end
 
--- The tags that tell suits or helmets of one name apart: their card's values, as "name value",
--- in the card's order, then weight
+-- a string without the card's inline color codes, trimmed, without a closing colon
 local function plain(s)
     return (s or ""):gsub("%%c%[[^%]]*%]", ""):match("^%s*(.-)[%s:]*$")
 end
@@ -3339,6 +3342,8 @@ local function standin_row(gr, standin)
     return g
 end
 
+-- The tags that tell suits or helmets of one name apart: their card's values, as "name value",
+-- in the card's order, then weight
 ARMOR_TAGGERS = {}
 for _, stat in ipairs({ "fire_wound_protection", "apres_modifier", "burn_protection", "shock_protection",
     "chemical_burn_protection", "radiation_protection", "telepatic_protection", "wound_protection",

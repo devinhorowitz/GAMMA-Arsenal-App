@@ -30,8 +30,8 @@ Arsenal starts out knowing what your faction knows: the gear its fighters carry 
 and what its new-game kit offers. The rest you learn in the Zone:
 
 - **Fights.** A fighter you kill shows you his gun, what is on it, and his suit, and who
-  carries them. Every ten kills of a faction bring word of more of its gear; after
-  twenty-five, you know its gear inside out.
+  carries them. Every ten kills of a faction bring word of more of its gear; from
+  twenty-five on, you know the specs of all its gear you have learned of.
 - **Identifying.** With Immersive Identification, a fighter you identify shows you the gun he
   holds, and who carries it, without a fight, whether or not his tag names the weapon.
 - **Looking.** A body, a stash or a trader's stock teaches you what is in it, what is on its
@@ -76,12 +76,15 @@ lit padlock in the footer of every page says so, screenshots included.
   either way, worked out as GAMMA's damage balancer does.
 - **Variants.** Items that share a name are one entry. Versions that play differently are
   listed by what sets them apart, each with when and where you found it.
-- **Where to find it.** The factions whose fighters carry or wear it and at which ranks,
-  likeliest first, and how often a suit drops; the levels where one stash most likely holds
-  it, with the chance (rare stashes too); traders by supply tier, with what unlocks the tier
-  (goodwill, Heavy Pockets, a mechanic's toolkits); bodies; story characters; tasks and story
-  rewards; crafting; Homestead's stash runs; the Armor Exchange; Nimble's trade-ins; the gun
-  and kit it is made from; new-game kits.
+- **Where to find it,** as far as you have learned it. A technician's paid word, or the
+  jailbreak, shows it all:
+  - the factions whose fighters carry or wear it and at which ranks, likeliest first, and how
+    often a suit drops;
+  - the levels where one stash most likely holds it, with the chance (rare stashes too);
+  - traders by supply tier, with what unlocks the tier (goodwill, Heavy Pockets, a mechanic's
+    toolkits);
+  - bodies, story characters, tasks and story rewards, crafting, Homestead's stash runs, the
+    Armor Exchange, Nimble's trade-ins, the gun and kit it is made from, and new-game kits.
 - **Ammo,** as a table: each round's damage from this gun, armor piercing, bullet speed and
   the damage left at 100 m; then the calibers a conversion upgrade opens. Rounds have pages of
   their own: damage, armor piercing, speed, pellets, falloff, and the guns that fire them.
@@ -149,12 +152,13 @@ Arsenal's second page; the switch at the top left of every page moves between th
   weight on the card and what a suppressor does in play.
 - **Install** closes the PDA and opens your toolkit on the item with the plan checked. Upgrade
   there puts the upgrades in and spends the kits, as it always does: the toolkit's rules and
-  costs stay GAMMA's. It needs a toolkit with you (or in a stash nearby) and the item in your
-  inventory. The one upgrade the engine refuses in a single visit (the Kiparis' fourth row,
-  which needs the fifth row's first) is marked red and goes in on a second.
+  costs stay GAMMA's. It needs a toolkit with you (or, with Craft From Stashes, in a stash
+  nearby) and the item in your inventory. The one upgrade the engine refuses in a single visit
+  (the Kiparis' fourth row, which needs the fifth row's first) is marked red and goes in on a
+  second.
 
-Items you carry are listed with their plans; models customized from the catalog stay listed
-for planning. Plans are kept in your save.
+Items you carry are listed with how many upgrades each has planned. A model you customize from
+the catalog stays listed while it has a plan. Plans are kept in your save.
 
 ## Compare
 
@@ -179,11 +183,13 @@ Only models whose stats you have studied can be compared, unless the jailbreak i
 
 An item counts as found the first time it enters your inventory: picked up, looted, bought,
 crafted or given as a reward. An attachment counts loose, or on a gun you take. Whatever you
-carry when a save loads counts too, so a playthrough already underway starts with credit. The PDA counts found models by category
-out of what turns up in your game, and a filter shows only those.
+carry when a save loads counts too, so a playthrough already underway starts with credit. Each
+category counts the models you have found out of those that turn up in your game, and **Show**
+can keep the list to the found ones.
 
 Items you only see do not count as found, unless you turn on **MCM > Arsenal > Count guns you
-see**: then a gun counts once a body, a stash or a trader's window shows it.
+see**: then a gun, or anything else in the catalog, counts once a body, a stash or a trader's
+window shows it.
 
 ## PDA messages
 
@@ -204,8 +210,8 @@ turning up, and left out of the counts.
 
 - GAMMA. Arsenal reads GAMMA's loadouts, stashes, traders, drop tables, repair kits and camos
   where a mod list has them, and leaves out what it lacks.
-- MCM and Modded Exes, which GAMMA includes: Modded Exes' DXML for the talks, its PDA tabs for
-  Arsenal's own tab.
+- MCM and Modded Exes, which GAMMA includes: Modded Exes' DXML for the talks and the pages'
+  places in the PDA, its PDA tabs for Arsenal's own tab.
 - Nothing else. [Mod App Creator (MAC)](https://www.moddb.com/mods/stalker-anomaly/addons/mod-app-creator-mac)
   is optional: with it, Arsenal can open from a tile in MAC's Launcher (below).
 
@@ -220,7 +226,9 @@ It works in a new game or an existing one.
 https://raw.githubusercontent.com/devinhorowitz/GAMMA-Arsenal-App/main/INSTALL-WITH-CLAUDE.md"*.
 It downloads the latest release, checks it against GitHub's checksum, installs and enables it
 with MO2 closed, and reads the game log after your first launch. It asks before every change and
-moves rather than deletes. [INSTALL-WITH-CLAUDE.md](INSTALL-WITH-CLAUDE.md) is the whole procedure.
+moves rather than deletes.
+[INSTALL-WITH-CLAUDE.md](https://github.com/devinhorowitz/GAMMA-Arsenal-App/blob/main/INSTALL-WITH-CLAUDE.md)
+is the whole procedure.
 
 ## Works with
 
@@ -232,7 +240,7 @@ moves rather than deletes. [INSTALL-WITH-CLAUDE.md](INSTALL-WITH-CLAUDE.md) is t
   toward a network search.
 - **Better Upgrade Tooltips,** in GAMMA since 0.9.5.1: Workbench gives an upgrade's effects in its
   words, worked out for the item you carry, as the toolkit does.
-- **Full Upgrades DLTX for GAMMA:** found on its own. The Workbench lets both upgrades of a pair
+- **Full Upgrades DLTX for GAMMA:** found on its own. Workbench lets both upgrades of a pair
   join, as its toolkit does, wherever the mod rewrote the gun's tree, and fully upgraded
   values count every upgrade once.
 
@@ -284,13 +292,20 @@ picked, it works whatever else you hold.
 
 ## Development
 
-`tools/` builds and tests the mod. `build.py` runs the tests and installs into an MO2 mod
-folder; `test_*.py` run the scripts under LuaJIT (lupa) against stand-ins for the engine,
-each with mutants the tests must catch; `release.py` packages the zip. Who wears which suit,
-which story characters carry what, and which trade configs NPCs use come from files a script
-cannot read while the game runs; `census.py` reads them from the install (through
-`gamecfg.py`, Mod Organizer 2's file system and the DLTX loader) and writes
-`gamedata/configs/plugins/arsenal_census.ltx`. Run it after GAMMA changes its character files.
+`tools/` builds and tests the mod:
+
+- `build.py` writes the generated files, runs the tests and installs into an MO2 mod folder;
+  with `--check` it doesn't install.
+- `test_*.py` run the scripts under LuaJIT (lupa) against stand-ins for the engine, each with
+  mutants the tests must catch.
+- `release.py` runs the tests and packages the zip.
+- `rus_strings.py` holds the Russian strings and writes the game's file from them. Change them
+  there: the build overwrites the XML.
+- `census.py` writes `gamedata/configs/plugins/arsenal_census.ltx`: who wears which suit, which
+  story characters carry what, and which trade configs NPCs use. A script cannot read those
+  files while the game runs, so this reads them from the install (through `gamecfg.py`, Mod
+  Organizer 2's file system and the DLTX loader). Run it after GAMMA changes its character files.
+- `make_tile.py` and `make_marks.py` draw the launcher tile, and the glow, badges and padlock.
 
 ## For other mods
 

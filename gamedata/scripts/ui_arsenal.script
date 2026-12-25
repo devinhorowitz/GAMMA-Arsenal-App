@@ -1,5 +1,5 @@
 --[[
-    Arsenal's page in the PDA: the gun models of the running game by category, each with the
+    Arsenal's page in the PDA: the models of the running game by category, each with the
     game's own stat card, its variants, and which of them the player has found. Laid out like
     the PDA's Guide: categories, the models of one, and the selected model's entry.
 
@@ -1211,9 +1211,6 @@ local function put_icon(xml, parent, frame, sec, pad)
     return icon
 end
 
--- A gun model's page. Its variants (sections of its name that differ in play) share it: the
--- stat card lists each value where they differ, and a list of the variants shows which were
--- found. The icon and description are the first found variant's, else the first variant's.
 -- the buttons other apps added (add_action) that apply to the section shown; with none, none
 -- shows, and an app that is not installed adds none
 function ArsenalPDA:UpdateActions(sec)
@@ -1291,6 +1288,9 @@ function ArsenalPDA:OnAction(i)
     end
 end
 
+-- A model's page. Its variants (sections of its name that differ in play) share it: the
+-- stat card lists each value where they differ, and a list of the variants shows which were
+-- found. The icon and description are the first found variant's, else the first variant's.
 function ArsenalPDA:ShowEntry(sec)
     self.sec = sec
     view.cat, view.sec = self.cat, sec
@@ -2163,7 +2163,7 @@ function get_ui()
 end
 
 -- Another app's button on Arsenal's model pages, such as Workbench's "Customize":
---     ui_arsenal.add_action("workbench", { label = "st_workbench_customize",
+--     ui_arsenal.add_action("workbench", { label = "st_arsenal_wb_customize",
 --         show = function(sec) return <whether it applies to this section> end,
 --         run = function(sec) <open the app on that section> end })
 -- `sec` is the section the page shows (the first found variant, else the first). The page has

@@ -1,7 +1,8 @@
 --[[
-    Arsenal collection: which guns the player has found. A gun counts as found the first time
-    one of its kind enters the player's inventory, however it got there (picked up, looted,
-    bought, crafted, a reward). With the MCM option "Count guns you see" on, the guns in a
+    Arsenal collection: which guns, rounds, attachments, suits and helmets the player has found
+    ("gun" below stands for any of them). A gun counts as found the first time one of its kind
+    enters the player's inventory, however it got there (picked up, looted, bought, crafted, a
+    reward). With the MCM option "Count guns you see" on, the guns in a
     body, stash or trader's stock count too, as its window shows them when it opens (a stash's
     a moment later too, as it fills; never a box of the player's own). A scoped or silenced
     combination counts as the gun it was made from (arsenal_data.variant_for), and what is on

@@ -1,23 +1,26 @@
 --[[
-    Arsenal's MCM page: a key that opens Arsenal flat, in a window of its own (ui_arsenal),
-    whether guns the player only sees count, and the jailbreak, which lists everything the game
-    has (Arsenal otherwise lists what the player has learned of: arsenal_intel). With the 3D PDA
-    on, the PDA's pages are drawn onto the in-hand screen, which softens them; the flat window is
-    drawn straight to the screen, as sharp as the inventory. The key is unbound (-1) until the
-    player picks one; the PDA tile works either way. A modifier (MCM's own Shift, Ctrl or Alt
-    picker) can be asked for with it; with none, the key opens Arsenal whatever else is held, as a
-    sprinting player's Shift. With Fatal Error, the key opens Arsenal only
-    while its PDA works (arsenal_pages.pda_works). With Mod App Creator and Modded Exes' tab
-    registry, "Arsenal tab in the PDA" gives the catalog a tab of its own instead of its tile; off
-    until the player turns it on. Seen guns and the jailbreak are off until the
-    player turns them on. PDA notifications are on until the player silences them, here or with
-    the Silence box at the foot of Arsenal's pages, which writes the same option. "Paid word of
-    special guns" is the talk where a technician or trader sells word of a special gun
-    (arsenal_intel.gunsmith_ok); on until the player turns it off, which leaves the free talk about
-    gear alone. "Last spotted: detail" is how much a sighting of a gun the player tracks tells
-    (arsenal_tracking): hints, standard (as it ships) or precise. "Show where items are defined"
-    ends each model's page with the files the game read it from (arsenal_sources), for modders;
-    off until the player turns it on.
+    Arsenal's MCM page, and the functions the rest of Arsenal reads its options with. The
+    options, with how they ship:
+      - flat_key, flat_mod (unbound): a key that opens Arsenal flat, in a window of its own
+        (ui_arsenal). With the 3D PDA on, the PDA's pages are drawn onto the in-hand screen,
+        which softens them; the flat window is drawn straight to the screen, as sharp as the
+        inventory. The PDA's tile or tab works either way. A modifier (MCM's own Shift, Ctrl or
+        Alt picker) can be asked for with the key; with none, it opens Arsenal whatever else is
+        held, as a sprinting player's Shift. With Fatal Error, the key opens Arsenal only while
+        its PDA works (arsenal_pages.pda_works).
+      - pda_tab (off), offered with Mod App Creator and Modded Exes' tab registry: the catalog
+        has a PDA tab of its own instead of its tile.
+      - count_seen (off): what the player only sees counts as found (arsenal_collection).
+      - jailbreak (off): lists everything the game has. Arsenal otherwise lists what the player
+        has learned of (arsenal_intel).
+      - gunsmith (on): the talk where a technician or trader sells word of a special gun
+        (arsenal_intel.gunsmith_ok). Off leaves the free talk about gear alone.
+      - spotted (standard): how much a sighting of a gun the player tracks tells
+        (arsenal_tracking): hints, standard or precise.
+      - news (on): Arsenal's PDA messages. The Silence box at the foot of its pages writes the
+        same option.
+      - sources (off): ends each model's page with the files the game read it from
+        (arsenal_sources), for modders.
 --]]
 
 -- The release and its author, on the line at the foot of every page, so a screenshot says which
@@ -106,7 +109,7 @@ function pda_tab()
     return (ok and v == true) or false
 end
 
--- whether the guns in a body, stash or trader's stock count when their window opens; false
+-- whether what is in a body, stash or trader's stock counts when their window opens; false
 -- while the option is off or MCM is missing
 function count_seen()
     local ok, v = pcall(opt, "arsenal/count_seen")

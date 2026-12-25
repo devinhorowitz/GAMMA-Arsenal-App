@@ -47,7 +47,7 @@
 	</rule_top>
 
 	<!-- columns. The left one lists the categories, or with "By faction" ticked every faction's
-	     gear; the toggle sits over it like "Found only" -->
+	     gear; the toggle sits over it -->
 	<by_faction_lbl x="32" y="146" width="96" height="20">
 		<text font="letterica16" r="200" g="200" b="200" align="l" vert_align="c">st_arsenal_by_faction</text>
 	</by_faction_lbl>
@@ -87,8 +87,8 @@
 	<rule_wpn x="424" y="146" width="1" height="532" stretch="1">
 		<texture>arsenal_rule</texture>
 	</rule_wpn>
-	<!-- over the entry, like the toggles over the lists: Compare (arsenal_compare), and what a
-	     click on it does with the model shown; both hidden for what has no stat card -->
+	<!-- over the entry: Compare (arsenal_compare), and what a click on it does with the model
+	     shown; both hidden for what cannot be compared -->
 	<cmp_add x="432" y="143" width="120" height="26" stretch="1" check_mode="0">
 		<texture>ui_button_ordinary</texture>
 		<text font="letterica16" align="c" vert_align="c">st_arsenal_cmp_add</text>
@@ -149,7 +149,7 @@
 		<text font="letterica16" r="200" g="200" b="200" align="l" vert_align="t" complex_mode="1"/>
 	</where_ranks>
 	<!-- a gun's rounds, a row each: the name, then four numbers in columns the script places
-	     (round_cols: damage, AP, speed, damage left at 100 m), right-aligned -->
+	     (ROUND_COLS: damage, AP, speed, damage left at 100 m), right-aligned -->
 	<round_name x="0" y="0" width="140" height="18">
 		<text font="letterica16" r="200" g="200" b="200" align="l" vert_align="t" complex_mode="1"/>
 	</round_name>

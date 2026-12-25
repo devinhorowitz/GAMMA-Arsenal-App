@@ -259,7 +259,7 @@
 		<text>Count guns you see</text>
 	</string>
 	<string id="ui_mcm_arsenal_count_seen_desc">
-		<text>Also count the guns in a body, stash or trader's stock when you open it, not only the guns you take.</text>
+		<text>Also count the guns and other gear in a body, stash or trader's stock when you open it, not only what you take.</text>
 	</string>
 	<string id="st_arsenal_risk">
 		<text>R.I.S.K. enhancements:</text>

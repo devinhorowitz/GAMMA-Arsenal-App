@@ -40,7 +40,8 @@ it will do, a scoped or silenced one too.
     name = "AK-74",         -- as the catalog shows it
     category = "rifles",    -- one of categories()
     variants = {            -- versions that play differently, each with its sections
-        { sec = "wpn_ak74", name = "AK-74", members = { "wpn_ak74", "wpn_ak74_pso", ... } },
+                            -- (not the scoped or silenced ones)
+        { sec = "wpn_ak74", name = "AK-74", members = { "wpn_ak74", ... } },
     },
     obtainable = true,      -- it turns up in this game (else only the jailbreak lists it)
     found = false,          -- the player has had one
@@ -94,6 +95,7 @@ arsenal_api.add_action("my_mod", {
 the gun, suit and helmet pages Workbench can plan, so a button added after it shows only on
 the other pages. Adding the same `id` again replaces it, last in line. It returns `false` when
 the arguments are wrong.
+
 **`arsenal_api.remove_action(id)`** takes the button away.
 
 **`arsenal_api.open(page, sec)`** opens Arsenal on a page: `"catalog"` (the default),

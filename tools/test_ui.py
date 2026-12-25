@@ -2,7 +2,7 @@
 arsenal_data and arsenal_collection. Checks that every layout element the script asks for is
 in ui_arsenal.xml (in game a missing one returns nil and the page dies), and that the page
 fills: the count line, categories with found/total, one row per gun model, dim while none of
-its variants is found, the "found only" filter, switching categories, an entry built and
+its variants is found, the Show and Sort boxes, switching categories, an entry built and
 handed to its scroll view once complete, a long name that wraps without covering the line
 below it, a model's page (stat rows that list each variant's value where they differ, the
 variants with when and where each was found, the found variant's icon), a knife's page

@@ -13,8 +13,6 @@
       - a body, stash or trader's stock he opens: what its window shows of it, what is on its
         guns, and where; a box of his own teaches nothing, and a companion's pack nothing of
         who carries what
-    What goes on a gun (an attachment) is learned only first-hand, from what he finds, kills
-    and opens: a PDA's package and a talk tell of guns and suits (arsenal_data.faction_gear).
       - a PDA he picks up: a data package, its owner's word on his own faction's gear or that of
         a faction his is allied with or at war with (the game's relations as they stand), up to
         the owner's rank; an encrypted one keeps it until a technician decrypts it, a rare one
@@ -23,6 +21,8 @@
         to his own rank, once a day; an expert, master or legend knows its specs; a technician
         or trader sells word of a special gun (one no ordinary fighter carries, arsenal_data.special),
         unless the player turned that talk off in MCM
+    What goes on a gun (an attachment) is learned only first-hand, from what he finds, kills
+    and opens: a PDA's package and a talk tell of guns and suits (arsenal_data.faction_gear).
     A model is studied once the player handles one (it enters his inventory), or from the specs
     above; its page shows its stats and what fits it only then. Only what turns up in this game
     (arsenal_data.obtainable) is ever learned. A round is known, and its values show, once the
